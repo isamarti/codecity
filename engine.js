@@ -8,7 +8,8 @@ const marketAttempts={};
 const t=language?.t??(text=>text);
 let d=language?.content()??globalThis.landscape;
 const version=1, key=d.id+":passport";
-const fresh=()=>({version,landscape:d.id,alias:"",plan:[],records:{},drafts:{},extensions:{}});
+const reflectionQuestions={"E1":"Tria dos passos del protocol i explica per què un ha d’anar abans de l’altre. Després, tria un dels passos i explica la diferència entre descriure’l en l’algorisme i escriure’l en un programa que el terminal puga executar.","E2":"Tria un tram de la ruta del robot. Indica el punt de pas o la casella des d’on comences, els moviments que has comprovat pas a pas i on ha acabat el robot. Coincidix amb el que havies previst?"};
+const fresh=()=>({version,landscape:d.id,alias:"",plan:[],records:{},drafts:{},extensions:{},reflections:{}});
 const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const strings=x=>Array.isArray(x)&&x.every(s=>typeof s==="string"&&s.length<=50000);
 const ids=d.mission.map(m=>m.id);
@@ -28,6 +29,13 @@ function decode(raw){
         object(value)&&strings(value.fields)&&value.fields.length===m.fields.length&&value.fields.every(s=>s.trim());
       if(!valid) throw Error(t("Hi ha una evidència amb un format no vàlid."));
       clean[name][id]=value;
+    }
+  }
+  if(x.reflections!==undefined){
+    if(!object(x.reflections))throw Error(t("Hi ha una evidència amb un format no vàlid."));
+    for(const [id,value] of Object.entries(x.reflections)){
+      if(!Object.hasOwn(reflectionQuestions,id)||typeof value!=="string"||value.length>4000)throw Error(t("Hi ha una evidència amb un format no vàlid."));
+      clean.reflections[id]=value;
     }
   }
   if(x.market!==undefined&&market){
@@ -75,7 +83,7 @@ const title=(small,big)=>'<p class="eyebrow">'+esc(small)+'</p><h1>'+esc(big)+'<
 const dbLinks=m=>'<div class="actions">'+m.db.map(n=>link("db-"+n,card(n))).join("")+'</div>';
 function clara(text){return '<aside class="panel"><div class="chip">C.L.A.R.A.</div><p>'+esc(text)+'</p></aside>';}
 const districtLabel=n=>String(n).padStart(2,"0");
-const hasPassport=()=>Boolean(p.alias.trim()||p.plan.length||Object.keys(p.records).length||Object.keys(p.drafts).length||Object.keys(p.extensions).length||p.market);
+const hasPassport=()=>Boolean(p.alias.trim()||p.plan.length||Object.keys(p.records).length||Object.keys(p.drafts).length||Object.keys(p.extensions).length||Object.keys(p.reflections).length||p.market);
 try {welcomed=welcomed||localStorage.getItem(welcomeKey)==="1";} catch {}
 function dismissWelcome(){
   welcomed=true;
@@ -133,10 +141,14 @@ function godotSetup(){
   const g=d.godot;
   return '<section class="panel"><h2>'+esc(t("Prepara Godot"))+'</h2><ol>'+g.steps.map(step=>'<li>'+esc(step)+'</li>').join("")+'</ol><div class="actions"><a class="button" href="'+g.download+'" target="_blank" rel="noopener">'+esc(t("Descarrega Godot 4"))+'</a><a class="button primary" href="'+g.starter+'" download>'+esc(t("Descarrega el projecte base (ZIP)"))+'</a><a class="button" href="'+g.manual+'" target="_blank" rel="noopener">'+esc(t("Guia oficial d’importació"))+'</a></div></section>';
 }
+function reflection(m){
+  if(!Object.hasOwn(reflectionQuestions,m.id))return "";
+  return '<section class="panel"><h2>'+esc(t("Evidència per al nivell 3"))+'</h2><p id="reflection-help">'+esc(t("La resposta es guarda mentre escrius i s’inclou en l’informe per a Aules."))+'</p><label>'+esc(t(reflectionQuestions[m.id]))+'<textarea id="reflection" aria-describedby="reflection-help" rows="5" maxlength="4000">'+esc(p.reflections[m.id])+'</textarea></label></section>';
+}
 function mission(m){
   return title(m.id+" / "+missionState(m),m.name)+(m.transmission?clara(m.transmission):"")+'<p>'+esc(m.brief)+'</p>'+dbLinks(m)+(d.godot.missions.includes(m.id)?godotSetup():"")+(m.code?'<h3>'+esc(t("Codi inicial"))+'</h3><pre>'+esc(m.code)+'</pre>':"")+(m.output?'<h3>'+esc(t("Eixida prevista"))+'</h3><pre>'+esc(m.output)+'</pre>':"")+
   '<details id="mission-hints"><summary>'+esc(t("Ancles · pistes sense penalització"))+'</summary>'+m.hints.map((hint,i)=>'<details><summary>'+esc(t("Pista "))+(i+1)+'</summary><p>'+esc(hint)+'</p></details>').join("")+'</details>'+
-  '<section class="panel">'+({order:ordering,robot,evidence}[m.type])(m)+'</section>';
+  '<section class="panel">'+({order:ordering,robot,evidence}[m.type])(m)+'</section>'+reflection(m);
 }
 function progress(n){
   const relevant=activeMissions.filter(m=>m.cover.includes(n));
@@ -156,6 +168,9 @@ function report(){
   for(const m of activeMissions){
     const r=p.records[m.id];
     out.push("",m.id+" · "+m.name+" — "+missionState(m));
+    const justification=p.reflections[m.id]?.trim();
+    if(justification)out.push("",t("Evidència per al nivell 3")+" · "+(m.id==="E1"?"A01, A02":"A03"),
+      t(reflectionQuestions[m.id]),justification,"");
     if(!r)continue;
     out.push(t("Criteris d’aprenentatge vinculats a esta evidència"));
     for(const n of m.cover){
@@ -262,6 +277,14 @@ el("main").addEventListener("click",event=>{
 el("main").addEventListener("input",event=>{
   const t=event.target;
   if(t.id==="alias"){p.alias=t.value;save();}
+  if(t.id==="reflection"){
+    const id=selected()?.id;
+    if(id&&Object.hasOwn(reflectionQuestions,id)){
+      if(t.value.trim())p.reflections[id]=t.value;
+      else delete p.reflections[id];
+      save();
+    }
+  }
   if(t.form?.dataset.neonForm==="work"){
     p.market??=market.newState();
     p.market.draft=[...new FormData(t.form).values()];

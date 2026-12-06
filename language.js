@@ -3,6 +3,10 @@
 const base=globalThis.landscape;
 const messages={
   "en": {
+    "Evidència per al nivell 3": "Evidence for level 3",
+    "La resposta es guarda mentre escrius i s’inclou en l’informe per a Aules.": "Your answer is saved as you type and included in the report for Aules.",
+    "Tria dos passos del protocol i explica per què un ha d’anar abans de l’altre. Després, tria un dels passos i explica la diferència entre descriure’l en l’algorisme i escriure’l en un programa que el terminal puga executar.": "Choose two steps in the protocol and explain why one must come before the other. Then pick one of those steps and explain the difference between describing it in the algorithm and writing it in a program the terminal can run.",
+    "Tria un tram de la ruta del robot. Indica el punt de pas o la casella des d’on comences, els moviments que has comprovat pas a pas i on ha acabat el robot. Coincidix amb el que havies previst?": "Choose one section of the robot’s route. State the waypoint or square where you start, which moves you checked step by step and where the robot ended up. Did it match your prediction?",
     "Vore les pistes": "View hints",
     "Tanca": "Close",
     "Confirmat: els murs continuen sent sòlids.": "Confirmed: walls are still solid.",
@@ -121,6 +125,10 @@ const messages={
     "Navegació": "Navigation"
   },
   "es": {
+    "Evidència per al nivell 3": "Evidencia para el nivel 3",
+    "La resposta es guarda mentre escrius i s’inclou en l’informe per a Aules.": "La respuesta se guarda mientras escribes y se incluye en el informe para Aules.",
+    "Tria dos passos del protocol i explica per què un ha d’anar abans de l’altre. Després, tria un dels passos i explica la diferència entre descriure’l en l’algorisme i escriure’l en un programa que el terminal puga executar.": "Elige dos pasos del protocolo y explica por qué uno debe ir antes que el otro. Después, elige uno de esos pasos y explica la diferencia entre describirlo en el algoritmo y escribirlo en un programa que el terminal pueda ejecutar.",
+    "Tria un tram de la ruta del robot. Indica el punt de pas o la casella des d’on comences, els moviments que has comprovat pas a pas i on ha acabat el robot. Coincidix amb el que havies previst?": "Elige un tramo de la ruta del robot. Indica el punto de paso o la casilla de partida, los movimientos que has comprobado paso a paso y dónde ha acabado el robot. ¿Coincide con lo que habías previsto?",
     "Vore les pistes": "Ver las pistas",
     "Tanca": "Cerrar",
     "Confirmat: els murs continuen sent sòlids.": "Confirmado: los muros siguen siendo sólidos.",
