@@ -1,0 +1,322 @@
+(() => {
+"use strict";
+const language=globalThis.codeCityLanguage, market=globalThis.neonMarket;
+const locale=()=>language?.current??"val";
+const marketCopy=()=>globalThis.neonContent[locale()];
+const marketAttempts={};
+
+const t=language?.t??(text=>text);
+let d=language?.content()??globalThis.landscape;
+const version=1, key=d.id+":passport";
+const fresh=()=>({version,landscape:d.id,alias:"",plan:[],records:{},drafts:{},extensions:{}});
+const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
+const strings=x=>Array.isArray(x)&&x.every(s=>typeof s==="string"&&s.length<=50000);
+const ids=d.mission.map(m=>m.id);
+function decode(raw){
+  const x=JSON.parse(raw);
+  if(!object(x)||x.version!==version||x.landscape!==d.id||typeof x.alias!=="string"||x.alias.length>100||!Array.isArray(x.plan)||!x.plan.every(id=>ids.includes(id))) throw Error(t("El passaport no correspon a esta versió o paisatge."));
+  const clean={...fresh(),alias:x.alias,plan:[...new Set(x.plan)]};
+  for(const name of ["records","drafts","extensions"]){
+    if(!object(x[name])) throw Error(t("Falten dades del passaport."));
+    for(const [id,value] of Object.entries(x[name])){
+      const m=d.mission.find(item=>item.id===id);
+      if(!m) throw Error(t("Missió desconeguda."));
+      const valid=name==="extensions"?m.lever&&typeof value==="string"&&value.trim()&&value.length<=50000:
+        name==="drafts"?m.fields&&strings(value)&&value.length===m.fields.length:
+        m.type==="order"?object(value)&&orderPass(value.order,value.answers):
+        m.type==="robot"?object(value)&&Array.isArray(value.program)&&value.program.length<=120&&value.program.every(step=>Object.hasOwn(d.moves,step))&&simulate(value.program).state==="goal":
+        object(value)&&strings(value.fields)&&value.fields.length===m.fields.length&&value.fields.every(s=>s.trim());
+      if(!valid) throw Error(t("Hi ha una evidència amb un format no vàlid."));
+      clean[name][id]=value;
+    }
+  }
+  if(x.market!==undefined&&market){
+    try {clean.market=market.validate(x.market);} catch {throw Error(t("Hi ha una evidència amb un format no vàlid."));}
+  }
+  return clean;
+}
+function coverage(plan){return [...new Set(d.mission.filter(m=>plan.includes(m.id)).flatMap(m=>m.cover))].sort((a,b)=>a-b);}
+function orderPass(order,answers){return Array.isArray(order)&&order.length===d.order.length&&order.every((x,i)=>x===i)&&Array.isArray(answers)&&answers.length===d.questions.length&&answers.every((x,i)=>x===d.questions[i][2]);}
+const board=d.board;
+const start=[board.find(row=>row.includes("R")).indexOf("R"),board.findIndex(row=>row.includes("R"))];
+function simulate(program){
+  let [x,y]=start;
+  for(const [i,command] of program.entries()){
+    if(!Object.hasOwn(d.moves,command)) return {x,y,state:"blocked",step:i+1};
+    const [dx,dy]=d.moves[command], cell=board[y+dy]?.[x+dx];
+    if(!cell||cell==="#") return {x,y,state:"blocked",step:i+1};
+    x+=dx;y+=dy;
+  }
+  return {x,y,state:board[y][x]==="T"?"goal":"moving",step:program.length};
+}
+if(typeof document==="undefined"){
+  globalThis.engineCore={fresh,decode,coverage,orderPass,simulate,start};
+  return;
+}
+const el=id=>document.getElementById(id);
+const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const welcomeKey=key+":welcome-dismissed";
+let p=fresh(), storageNotice="", message="", welcomed=false;
+try {const saved=localStorage.getItem(key);if(saved){p=decode(saved);welcomed=true;}} catch(e){storageNotice=t("No s’ha pogut llegir el passaport local. Importa una còpia si en tens una.");}
+function save(next=p){
+  p=next;
+  try {localStorage.setItem(key,JSON.stringify(p));storageNotice="";} catch(e){storageNotice=t("El navegador no ha guardat els canvis. Exporta el JSON abans de tancar."); }
+  if(el("storage"))el("storage").textContent=storageNotice;
+}
+const session={order:[...d.shuffle],answers:d.questions.map(()=>-1),program:[],cursor:0,running:false,demo:0};
+let activeMissions=d.mission.filter(m=>d.route.includes(m.id));
+const pages={city:"Ciutat",map:"Districte 00",bank:"Data Bank",plan:"Ruta",passport:"Passaport"};
+const objective=n=>"A"+String(n).padStart(2,"0");
+const card=n=>"DB00."+String(n).padStart(2,"0");
+const link=(id,label)=>'<a class="button" href="#'+id+'">'+esc(label)+'</a>';
+const button=(action,label,disabled=false)=>'<button type="button" data-action="'+action+'"'+(disabled?" disabled":"")+'>'+esc(label)+'</button>';
+const missionState=m=>p.records[m.id]?(m.fields?t("Pendent de validació"):t("Superada")):p.drafts[m.id]?.some(s=>s.trim())?t("Esborrany"):m.id==="M1"||m.id==="X1"?t("Alternativa disponible"):t("Disponible");
+const title=(small,big)=>'<p class="eyebrow">'+esc(small)+'</p><h1>'+esc(big)+'</h1>';
+const dbLinks=m=>'<div class="actions">'+m.db.map(n=>link("db-"+n,card(n))).join("")+'</div>';
+function clara(text){return '<aside class="panel"><div class="chip">C.L.A.R.A.</div><p>'+esc(text)+'</p></aside>';}
+const districtLabel=n=>String(n).padStart(2,"0");
+const hasPassport=()=>Boolean(p.alias.trim()||p.plan.length||Object.keys(p.records).length||Object.keys(p.drafts).length||Object.keys(p.extensions).length||p.market);
+try {welcomed=welcomed||localStorage.getItem(welcomeKey)==="1";} catch {}
+function dismissWelcome(){
+  welcomed=true;
+  try {localStorage.setItem(welcomeKey,"1");} catch {}
+  render();
+  el("main").querySelector(".node.active")?.focus({preventScroll:true});
+}
+function languagePicker(){
+  if(!language)return "";
+  return '<div class="language-picker" role="group" aria-label="'+esc(t("Llengua"))+'">'+Object.entries(language.choices).map(([id,name])=>'<button type="button" lang="'+(id==="val"?"ca-valencia":id)+'" data-action="language-'+id+'" aria-pressed="'+(id===language.current)+'">'+name+'</button>').join("")+'</div>';
+}
+function city(){
+  const nodes=d.city.pins.map(([x,y],n)=>{
+    const label=districtLabel(n), name=d.city.names[n], description=t("Districte ")+label+(name?" · "+name:"");
+    const style=' style="--x:'+x+'%;--y:'+y+'%"';
+    return n===1&&market?'<a class="node active" href="#neon"'+style+' aria-label="'+esc(description)+'"><span>'+label+'</span></a>':n===0?'<a class="node active" href="#map"'+style+' aria-label="'+esc(description)+'"><span>'+label+'</span><strong>'+esc(name)+'</strong></a>':'<button type="button" class="node" data-action="district-'+n+'"'+style+' aria-label="'+esc(description+t(" · en preparació"))+'" aria-pressed="false">'+label+'</button>';
+  }).join("");
+  return '<section class="city-map" aria-label="'+esc(t("Mapa interactiu dels districtes"))+'"><div class="city-title">'+title(t("ANY ")+d.year,d.city.name)+'</div>'+nodes+languagePicker()+'<p class="district-caption" id="district-status" role="status">'+esc(t("00 · Senyal actiu"))+'</p></section>'+
+    (!hasPassport()&&!welcomed?'<dialog id="welcome" aria-labelledby="welcome-title"><form id="onboard">'+languagePicker()+'<p class="eyebrow">'+esc(t("TRANSMISSIÓ ENTRANT"))+'</p><h2 id="welcome-title">C.L.A.R.A.</h2><p>'+esc(d.city.welcome)+'</p><p>'+esc(d.city.onboarding)+'</p><label>'+esc(t("Nom o àlies"))+'<input name="name" id="welcome-name" required maxlength="100" type="text" autocomplete="nickname" autofocus></label><div class="actions"><button type="submit" class="primary">'+esc(t("Crea el passaport"))+'</button><label class="file-button button">'+esc(t("Ja tinc un passaport"))+'<input id="import" type="file" accept=".json,application/json"></label>'+button("skip-welcome",t("Continua al mapa"))+'</div><p id="welcome-status" class="error" role="status"></p></form></dialog>':"");
+}
+function map(){
+  return '<section class="hero district-art">'+title(t("DISTRICT 00 / ANY ")+d.year,d.title)+'<p class="eyebrow">PROTOCOL 00 / INITIALIZATION</p><p>'+esc(d.goal)+'</p>'+link("plan",t("Vore la ruta E1–E4"))+'</section>'+clara(d.intro)+'<h2>'+esc(t("Mapa de missions"))+'</h2><section class="grid">'+activeMissions.map(m=>'<article class="panel"><span class="chip">'+m.id+' / '+missionState(m)+'</span><h2>'+esc(m.name)+'</h2><p>'+esc(m.brief)+'</p>'+link(m.id,t("Obri ")+m.id)+'</article>').join("")+'</section>';
+}
+function bank(selected){
+  return title(t("ARXIU DEL DISTRICTE"),"Data Bank")+'<div class="actions">'+d.cards.map((_,i)=>link("db-"+(i+1),card(i+1))).join("")+'</div><p></p>'+d.cards.map(([name,body,code],i)=>selected&&selected!==i+1?"":'<article class="panel"><p class="chip">'+card(i+1)+'</p><h2>'+esc(name)+'</h2><p>'+esc(body)+'</p>'+(code?'<pre>'+esc(code)+'</pre>':"")+(i===3?'<pre aria-live="polite">'+esc(d.demo.slice(0,session.demo).join("\n")||t("Eixida buida"))+'</pre><div class="actions">'+button("demo",t("Executa instrucció"),session.demo>=d.demo.length)+button("demoReset",t("Reinicia"))+'</div>':"")+'</article>').join("");
+}
+function plan(){
+  const columns=d.objectives.map((_,i)=>'<th scope="col">'+objective(i+1)+'</th>').join("");
+  const rows=activeMissions.map(m=>{
+    const mark=p.records[m.id]?'<span class="status" aria-hidden="true">✓</span> ':"";
+    return '<tr><th scope="row"><a href="#'+m.id+'">'+m.id+' · '+esc(m.name)+'</a></th><td>'+mark+esc(missionState(m))+'</td>'+d.objectives.map((_,i)=>'<td>'+(m.cover.includes(i+1)?"✓":"·")+'</td>').join("")+'</tr>';
+  }).join("");
+  return title(t("DISTRICTE 00"),t("Ruta E1–E4"))+'<p>'+esc(t("Un tick al costat de l’estat indica que has completat l’activitat o guardat l’evidència."))+'</p><div class="table"><table><thead><tr><th scope="col">'+esc(t("Missió"))+'</th><th scope="col">'+esc(t("Estat"))+'</th>'+columns+'</tr></thead><tbody>'+rows+'</tbody></table></div><ol>'+d.objectives.map((s,i)=>'<li>'+objective(i+1)+' · '+esc(s)+'</li>').join("")+'</ol>';
+
+}
+function ordering(){
+  return '<h2>'+esc(t("Ordena el protocol"))+'</h2><ol class="order">'+session.order.map((n,i)=>'<li>'+esc(d.order[n])+' '+button("up-"+i,t("↑ Puja"),i===0)+button("down-"+i,t("↓ Baixa"),i===session.order.length-1)+'</li>').join("")+'</ol><h2>'+esc(t("Comprova les dependències"))+'</h2>'+d.questions.map(([q,options],i)=>'<fieldset><legend>'+esc(q)+'</legend>'+options.map((a,j)=>'<label><input type="radio" name="q'+i+'" data-question="'+i+'" value="'+j+'" '+(session.answers[i]===j?"checked":"")+'> '+esc(a)+'</label>').join("")+'</fieldset>').join("")+button("checkOrder",t("Comprova E1"));
+}
+function robot(){
+  const active=session.running?session.program.slice(0,session.cursor):[], result=simulate(active);
+  const cells=board.flatMap((row,y)=>[...row].map((c,x)=>{
+    const at=result.x===x&&result.y===y;
+    return '<span class="cell'+(c==="#"?" wall":"")+(c==="T"?" goal":"")+(at?" robot":"")+'">'+(at?"R":c==="#"?"■":c==="T"?"T":"·")+'</span>';
+  }));
+  const description=esc(t("Robot a la fila {row}, columna {col}. R és el robot, T el terminal i ■ un mur.",{row:result.y+1,col:result.x+1}));
+  const edit=session.running?button("robotEdit",t("Torna a editar el programa")):Object.entries(d.moves).map(([k,v])=>button("move-"+k,v[2],session.program.length>=120)).join("")+button("undo",t("Desfés"),!session.program.length);
+  const done=result.state==="blocked"||session.cursor>=session.program.length;
+  return '<div class="robot-art" aria-hidden="true"></div><h2>Robot R-01</h2><p>'+description+'</p><div class="board" aria-hidden="true" style="grid-template-columns:repeat('+board[0].length+',1fr)">'+cells.join("")+'</div><details><summary>'+esc(t("Mapa en text"))+'</summary><pre>'+esc(board.join("\n"))+'</pre></details><h3>'+esc(t("Pseudocodi"))+'</h3><pre>'+esc([t("INICI"),...session.program.map(cmd=>"  "+d.moves[cmd][2]),t("FI")].join("\n"))+'</pre><p>'+esc(t("Pas "))+session.cursor+' / '+session.program.length+'</p><div class="actions">'+edit+button("step",t("Executa un pas"),!session.program.length||(session.running&&done))+button("run",t("Executa la resta"),!session.program.length||(session.running&&done))+button("robotReset",t("Reinicia"))+'</div>';
+}
+function evidence(m){
+  const fields=p.drafts[m.id]||p.records[m.id]?.fields||[];
+  return '<form id="evidence"><h2>'+esc(t("Evidències"))+'</h2><p>'+esc(t("L’esborrany es guarda mentre escrius. Guarda l’evidència completa quan estiga preparada."))+'</p>'+m.fields.map((s,i)=>'<label>'+esc(s)+'<textarea required rows="4" maxlength="50000" name="field'+i+'">'+esc(fields[i])+'</textarea></label>').join("")+'<button class="primary">'+esc(t("Guarda l’evidència"))+'</button></form>';
+}
+function godotSetup(){
+  const g=d.godot;
+  return '<section class="panel"><h2>'+esc(t("Prepara Godot"))+'</h2><ol>'+g.steps.map(step=>'<li>'+esc(step)+'</li>').join("")+'</ol><div class="actions"><a class="button" href="'+g.download+'" target="_blank" rel="noopener">'+esc(t("Descarrega Godot 4"))+'</a><a class="button primary" href="'+g.starter+'" download>'+esc(t("Descarrega el projecte base (ZIP)"))+'</a><a class="button" href="'+g.manual+'" target="_blank" rel="noopener">'+esc(t("Guia oficial d’importació"))+'</a></div></section>';
+}
+function mission(m){
+  return title(m.id+" / "+missionState(m),m.name)+(m.transmission?clara(m.transmission):"")+'<p>'+esc(m.brief)+'</p>'+dbLinks(m)+(d.godot.missions.includes(m.id)?godotSetup():"")+(m.code?'<h3>'+esc(t("Codi inicial"))+'</h3><pre>'+esc(m.code)+'</pre>':"")+(m.output?'<h3>'+esc(t("Eixida prevista"))+'</h3><pre>'+esc(m.output)+'</pre>':"")+
+  '<details id="mission-hints"><summary>'+esc(t("Ancles · pistes sense penalització"))+'</summary>'+m.hints.map((hint,i)=>'<details><summary>'+esc(t("Pista "))+(i+1)+'</summary><p>'+esc(hint)+'</p></details>').join("")+'</details>'+
+  '<section class="panel">'+({order:ordering,robot,evidence}[m.type])(m)+'</section>';
+}
+function progress(n){
+  const relevant=activeMissions.filter(m=>m.cover.includes(n));
+  if(relevant.some(m=>!m.fields&&p.records[m.id]))return t("Demostrat en activitat web");
+  if(relevant.some(m=>p.records[m.id]))return t("Pendent de validació");
+  if(relevant.some(m=>p.drafts[m.id]?.some(s=>s.trim())))return t("En procés");
+  return t("Per iniciar");
+}
+const pending=()=>d.mission.reduce((sum,m)=>sum+(p.extensions[m.id]?m.lever[1]:0),0);
+function passport(){
+  const missing=d.objectives.map((_,i)=>i+1).filter(n=>progress(n)===t("Per iniciar"));
+  const marketLink=market?'<div class="actions">'+link("neon-route","01 · Neon Market")+'</div>':"";
+  return title(d.district,t("Passaport"))+marketLink+'<label>'+esc(t("Àlies"))+'<input id="alias" maxlength="100" type="text" value="'+esc(p.alias)+'"></label>'+(pending()?'<p class="status">'+pending()+esc(t(" XP+ pendents de versions anteriors"))+'</p>':'')+'<div class="actions">'+button("json",t("Exporta passaport JSON"))+button("report",t("Exporta informe per a Aules"))+'</div><label>'+esc(t("Importa un JSON i substituïx el passaport local"))+'<input id="import" type="file" accept=".json,application/json"></label><section class="grid"><article class="panel"><h2>'+esc(t("Missions"))+'</h2><ul>'+activeMissions.map(m=>'<li><a href="#'+m.id+'">'+m.id+' · '+esc(m.name)+'</a><br>'+missionState(m)+'</li>').join("")+'</ul></article><article class="panel"><h2>'+esc(t("Soc capaç de…"))+'</h2><ul>'+d.objectives.map((s,i)=>'<li>'+objective(i+1)+' · '+esc(s)+'<br><span class="status">'+progress(i+1)+'</span></li>').join("")+'</ul></article></section>'+clara(missing.length?t("Tens aprenentatges per iniciar: {items}. Consulta la ruta E1–E4.",{items:missing.map(objective).join(", ")}):t("Revisa les evidències i prepara el Mission Report."))+'<p>'+esc(t("La certificació i la qualificació es gestionen en Aules després de la revisió docent."))+'</p>';
+}
+function report(){
+  const out=[d.district+" / 00.1 Mission Report",t("Àlies: ")+(p.alias||"—"),t("Ruta: ")+d.route.join(" → "),"", t("APRENENTATGES"),...d.objectives.map((s,i)=>objective(i+1)+" "+s+" — "+progress(i+1))];
+  for(const m of activeMissions){
+    const r=p.records[m.id];
+    out.push("",m.id+" · "+m.name+" — "+missionState(m));
+    if(!r)continue;
+    out.push(t("Criteris d’aprenentatge vinculats a esta evidència"));
+    for(const n of m.cover){
+      const assessment=m.fields?t("Per revisar en Aules"):t("Comprovat en l’activitat web");
+      out.push("  "+objective(n)+" · "+d.objectives[n-1]+" — "+assessment);
+    }
+    out.push(t("Evidència registrada"));
+
+    if(m.type==="order")out.push(...r.order.map((n,i)=>(i+1)+". "+d.order[n]),...r.answers.map((n,i)=>d.questions[i][0]+" "+d.questions[i][1][n]));
+    if(m.type==="robot")out.push(t("INICI"),...r.program.map(n=>"  "+d.moves[n][2]),t("FI"),t("El robot ha arribat al terminal."));
+    if(m.fields)out.push(...m.fields.map((s,i)=>s+"\n"+r.fields[i]));
+  }
+  if(pending())out.push("",t("00.3 Beyond the Mission · XP+ pendents: ")+pending());
+  for(const m of d.mission)if(p.extensions[m.id])out.push(m.id+" · "+m.lever[0]+" (+"+m.lever[1]+" XP+)\n"+p.extensions[m.id]);
+  return out.join("\n")+"\n";
+}
+function download(name,data,type){
+  const url=URL.createObjectURL(new Blob([data],{type}));
+  const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function route(){return location.hash.slice(1)||"city";}
+function selected(){return activeMissions.find(m=>m.id===route());}
+function render(){
+  const r=route(), m=selected(), db=/^db-(\d+)$/.exec(r);
+  const inCity=r==="city"||r==="main", inMarket=market?.matches(r);
+  document.body.classList.toggle("city-screen",inCity);
+  document.documentElement.lang=language?.current==="val"?"ca-valencia":language?.current||"ca-valencia";
+  el("nav").setAttribute("aria-label",t("Navegació"));
+  el("skip").textContent=t("Ves al contingut");
+  const navigation=inMarket?{city:"Ciutat",neon:marketCopy().nav[0],"neon-bank":marketCopy().nav[1],"neon-route":marketCopy().nav[2],passport:"Passaport"}:pages;
+  el("nav").innerHTML=inCity?"":Object.entries(navigation).map(([id,label])=>'<a href="#'+id+'"'+(r===id||(id==="bank"&&db)||(id==="map"&&m)?' aria-current="page"':'')+'>'+esc(t(label))+'</a>').join("");
+  const focus=document.activeElement, action=focus?.dataset.action, imported=focus?.id==="import";
+  el("main").innerHTML='<p id="storage" class="error" role="status">'+esc(storageNotice)+'</p><p id="feedback" class="status" role="status">'+esc(message)+'</p>'+(!inCity?languagePicker():"")+(inMarket?market.interfaceFor(r,p,locale(),{esc,link,title,clara},marketAttempts):m?mission(m):inCity?city():r==="plan"?plan():r==="passport"?passport():r==="bank"||db?bank(db?Number(db[1]):0):map());
+  if(action)el("main").querySelector('[data-action="'+action+'"]:not(:disabled)')?.focus({preventScroll:true});
+  if(imported)el("import")?.focus({preventScroll:true});
+  const welcome=el("welcome");
+  if(welcome){welcome.addEventListener("cancel",event=>{event.preventDefault();dismissWelcome();});welcome.showModal();}
+}
+function feedback(value){message=value;render();if(value)el("feedback").scrollIntoView({block:"nearest"});}
+function missionFeedback(value, reaction, offerHints=false){
+  message=value;
+  render();
+  el("main").insertAdjacentHTML("beforeend",'<dialog id="mission-feedback" aria-labelledby="mission-feedback-title" aria-describedby="mission-feedback-text"><h2 id="mission-feedback-title">C.L.A.R.A.</h2><p id="mission-feedback-text">'+esc(reaction)+' '+esc(value)+'</p><div class="actions">'+(offerHints?button("show-hints",t("Vore les pistes")):"")+button("close-mission-feedback",t("Tanca"))+'</div></dialog>');
+  el("mission-feedback").showModal();
+}
+function runRobot(all){
+  session.running=true;
+  const limit=all?session.program.length:session.cursor+1;
+  let result;
+  do {session.cursor++;result=simulate(session.program.slice(0,session.cursor));} while(session.cursor<limit&&result.state!=="blocked");
+  if(result.state==="blocked"){missionFeedback(t("Pas {step} bloquejat. Revisa la ruta.",{step:result.step}),t("Confirmat: els murs continuen sent sòlids."),true);return;}
+  if(session.cursor<session.program.length){feedback(t("Pas {step} executat.",{step:session.cursor}));return;}
+  if(result.state==="goal"){
+    p.records[selected().id]={program:[...session.program]};save();missionFeedback(t("Terminal assolit. Pseudocodi registrat."),t("R-01 ha arribat sencer. El taller et dona les gràcies."));return;
+  }
+  missionFeedback(t("Programa acabat. El robot encara no és al terminal."),t("Un passeig preciós. El terminal, mentrestant, continua esperant."),true);
+}
+el("main").addEventListener("click",event=>{
+  const a=event.target.closest("[data-action]")?.dataset.action;if(!a)return;
+  if(a==="close-mission-feedback"||a==="show-hints"){
+    el("mission-feedback").close();
+    if(a==="show-hints"){
+      const hints=el("mission-hints");
+      hints.open=true;
+      hints.querySelector("summary").focus();
+      hints.scrollIntoView({block:"start"});
+    }
+    return;
+  }
+  message="";
+  if(a==="skip-welcome"){dismissWelcome();return;}
+  if(a.startsWith("language-")){
+    const name=el("welcome-name")?.value;
+    language.select(a.slice(9));d=language.content();activeMissions=d.mission.filter(m=>d.route.includes(m.id));
+    render();
+    if(name!==undefined&&el("welcome-name"))el("welcome-name").value=name;
+    return;
+  }
+  if(a.startsWith("district-")){
+    const n=Number(a.slice(9));
+    el("district-status").textContent=districtLabel(n)+(d.city.names[n]?" · "+d.city.names[n]:"")+t(" · Districte en preparació");
+    for(const node of el("main").querySelectorAll("button.node"))node.setAttribute("aria-pressed",String(node.dataset.action===a));
+    return;
+  }
+  if(a==="neon-report"){download("neon-market-mission-report.txt",market.report(p,locale()),"text/plain;charset=utf-8");return;}
+  if(a==="json"){download("passport.json",JSON.stringify(p,null,2),"application/json");return;}
+  if(a==="report"){download("mission-report.txt",report(),"text/plain;charset=utf-8");return;}
+  if(a==="checkOrder"){
+    if(orderPass(session.order,session.answers)){p.records[selected().id]={order:[...session.order],answers:[...session.answers]};save();missionFeedback(t("Protocol recuperat. Evidència registrada."),t("L’antena s’ha encés i no ha eixit fum. M’agrada este torn."));}
+    else missionFeedback(session.order.every((x,i)=>x===i)?t("Revisa les respostes."):session.answers.every((x,i)=>x===d.questions[i][2])?t("Revisa l’ordre de les instruccions."):t("Revisa l’ordre de les instruccions i les respostes."),t("L’antena encara no està convençuda. Obri una pista i torna-ho a provar."),true);
+    return;
+  }
+  if(a==="step"||a==="run"){runRobot(a==="run");return;}
+  if(a==="demo")session.demo++;
+  if(a==="demoReset")session.demo=0;
+  if(a==="robotEdit"||a==="robotReset"){session.running=false;session.cursor=0;if(a==="robotReset")session.program=[];}
+  if(a==="undo")session.program.pop();
+  if(a.startsWith("move-"))session.program.push(a.slice(5));
+  const swap=/^(up|down)-(\d+)$/.exec(a);
+  if(swap){const i=Number(swap[2]),j=i+(swap[1]==="up"?-1:1);[session.order[i],session.order[j]]=[session.order[j],session.order[i]];render();el("main").querySelector('[data-action="'+swap[1]+"-"+j+'"]:not(:disabled)')?.focus({preventScroll:true});return;}
+  render();
+});
+el("main").addEventListener("input",event=>{
+  const t=event.target;
+  if(t.id==="alias"){p.alias=t.value;save();}
+  if(t.form?.dataset.neonForm==="work"){
+    p.market??=market.newState();
+    p.market.draft=[...new FormData(t.form).values()];
+    save();
+  }
+  if(t.form?.id==="evidence"){p.drafts[selected().id]=[...new FormData(t.form).values()];save();}
+});
+el("main").addEventListener("change",async event=>{
+  const input=event.target;
+  if(input.dataset.question!==undefined)session.answers[Number(input.dataset.question)]=Number(input.value);
+  const file=input.id==="import"&&input.files[0];if(!file)return;
+  try{
+    if(file.size>5_000_000)throw Error(t("El fitxer supera 5 MB."));
+    const verified=decode(await file.text());
+    const different=p.alias.trim()&&p.alias!==verified.alias;
+    const prompt=different?t("El fitxer porta un nom diferent: {name}. Vols substituir el passaport local?",{name:verified.alias||t("sense nom")}):t("Substituïxes el passaport local per este fitxer?");
+    if(confirm(prompt)){welcomed=true;save(verified);feedback(t("Passaport importat."));}
+    else input.value="";
+  }catch(e){const status=el("welcome-status");if(status){status.textContent=t("No s’ha importat el passaport.")+" "+(e instanceof SyntaxError?t("Hi ha una evidència amb un format no vàlid."):e.message);input.value="";}else feedback(t("No s’ha importat el passaport.")+" "+(e instanceof SyntaxError?t("Hi ha una evidència amb un format no vàlid."):e.message));}
+});
+el("main").addEventListener("submit",event=>{
+  event.preventDefault();
+  if(event.target.id==="onboard"){
+    const input=el("welcome-name"), name=input.value.trim();
+    if(!name){el("welcome-status").textContent=t("Escriu un nom o àlies.");input.focus();return;}
+    p.alias=name;welcomed=true;save();render();
+    el("main").querySelector(".node.active").focus({preventScroll:true});
+    return;
+  }
+  const values=[...new FormData(event.target).values()].map(s=>s.trim());
+  const marketForm=event.target.dataset.neonForm;
+  if(marketForm&&market?.matches(route())){
+    const labels=marketCopy().feedback;
+    if(values.some(s=>!s))return missionFeedback(labels[5],"",["types","totals"].includes(marketForm));
+    if(["types","totals","compact"].includes(marketForm)){
+      marketAttempts[marketForm]=values;
+      const correct=market.response(marketForm,values);
+      if(correct){p.market??=market.newState();p.market[marketForm]=values;save();}
+      const index=(marketForm==="types"?0:2)+(correct?1:0);
+      const remark=marketForm==="compact"?marketCopy().challenges[correct?7:8]:labels[index];
+      return missionFeedback(remark,"",!correct);
+    }
+    if(["work","extra","basket"].includes(marketForm)){
+      p.market??=market.newState();
+      if(marketForm==="work"){p.market.work=values;p.market.draft=[];}
+      else p.market[marketForm]=values[0];
+      save();return missionFeedback(labels[4],"");
+    }
+    return;
+  }
+  const m=selected();
+  if(!m||values.some(s=>!s))return feedback(t("Completa tots els camps."));
+  if(event.target.id==="evidence"){p.records[m.id]={fields:values};delete p.drafts[m.id];}
+  save();missionFeedback(t("Guardat. Pendent de validació docent."),t("Evidència arxivada. Fins i tot jo deixe que algú revise el meu treball. De tant en tant."));
+});
+addEventListener("hashchange",()=>{if(route()==="main"){el("main").focus();return;}message="";render();el("main").focus();scrollTo(0,0);});
+render();
+})();
