@@ -3,8 +3,8 @@
 const base=globalThis.landscape;
 const messages={
   "en": {
-    "1. Tria un canvi concret que has fet al programa base. Escriu la línia que has afegit o modificat i explica per què calia.\n2. Tria dos missatges consecutius. Explica per què apareixen en eixe orde i què canviaria en l’eixida si intercanviares les dos instruccions.": "1. Pick one specific change you made to the starter program. Write the line you added or changed and explain why it was needed.\n2. Pick two consecutive messages. Explain why they appear in that order and what would change in the output if you swapped the two instructions.",
-    "1. Després de corregir els tres errors i abans d’executar el programa, escriu els tres missatges que esperes vore en la consola, en orde.\n2. Executa’l en Godot i copia l’eixida real. Compara-la amb la predicció i explica com saps que el programa corregit funciona. Si hi ha alguna diferència, indica quina.": "1. After fixing all three errors and before running the program, write the three messages you expect to see in the console, in order.\n2. Run the program in Godot and copy the actual output. Compare it with your prediction and explain how you know the corrected program works. Point out any differences.",
+    "A04. Tria una línia que hages afegit o modificat i explica per a què servix.\nA05. Si intercanvies els dos primers print, què canviarà en els missatges que apareixen? Per què?": "A04. Choose a line you added or changed and explain what it does.\nA05. If you swap the first two print statements, what will change in the messages that appear? Why?",
+    "A06. Després de corregir el codi, què has fet per comprovar-lo i què ha passat?": "A06. After fixing the code, what did you do to check it, and what happened?",
     "Descarrega exercise.gd amb els errors": "Download exercise.gd with the errors",
     "Evidència per al nivell 3": "Evidence for level 3",
     "La resposta es guarda mentre escrius i s’inclou en l’informe per a Aules.": "Your answer is saved as you type and included in the report for Aules.",
@@ -128,8 +128,8 @@ const messages={
     "Navegació": "Navigation"
   },
   "es": {
-    "1. Tria un canvi concret que has fet al programa base. Escriu la línia que has afegit o modificat i explica per què calia.\n2. Tria dos missatges consecutius. Explica per què apareixen en eixe orde i què canviaria en l’eixida si intercanviares les dos instruccions.": "1. Elige un cambio concreto que hayas hecho en el programa base. Escribe la línea que añadiste o modificaste y explica por qué era necesaria.\n2. Elige dos mensajes consecutivos. Explica por qué aparecen en ese orden y qué cambiaría en la salida si intercambiaras las dos instrucciones.",
-    "1. Després de corregir els tres errors i abans d’executar el programa, escriu els tres missatges que esperes vore en la consola, en orde.\n2. Executa’l en Godot i copia l’eixida real. Compara-la amb la predicció i explica com saps que el programa corregit funciona. Si hi ha alguna diferència, indica quina.": "1. Después de corregir los tres errores y antes de ejecutar el programa, escribe los tres mensajes que esperas ver en la consola, en orden.\n2. Ejecuta el programa en Godot y copia la salida real. Compárala con tu predicción y explica cómo sabes que el programa corregido funciona. Si hay alguna diferencia, indícala.",
+    "A04. Tria una línia que hages afegit o modificat i explica per a què servix.\nA05. Si intercanvies els dos primers print, què canviarà en els missatges que apareixen? Per què?": "A04. Elige una línea que hayas añadido o modificado y explica para qué sirve.\nA05. Si intercambias los dos primeros print, ¿qué cambiará en los mensajes que aparecen? ¿Por qué?",
+    "A06. Després de corregir el codi, què has fet per comprovar-lo i què ha passat?": "A06. Después de corregir el código, ¿qué has hecho para comprobarlo y qué ha pasado?",
     "Descarrega exercise.gd amb els errors": "Descargar exercise.gd con los errores",
     "Evidència per al nivell 3": "Evidencia para el nivel 3",
     "La resposta es guarda mentre escrius i s’inclou en l’informe per a Aules.": "La respuesta se guarda mientras escribes y se incluye en el informe para Aules.",
