@@ -10,7 +10,8 @@ const marketAttempts={};
 const t=language?.t??(text=>text);
 let d=language?.content()??globalThis.landscape;
 const version=1, key=d.id+":passport";
-const reflectionQuestions={"E1":"Tria dos passos del protocol i explica per què un ha d’anar abans de l’altre. Després, tria un dels passos i explica la diferència entre descriure’l en l’algorisme i escriure’l en un programa que el terminal puga executar.","E2":"Tria un tram de la ruta del robot. Indica el punt de pas o la casella des d’on comences, els moviments que has comprovat pas a pas i on ha acabat el robot. Coincidix amb el que havies previst?"};
+const reflectionQuestions={"E1":"Tria dos passos del protocol i explica per què un ha d’anar abans de l’altre. Després, tria un dels passos i explica la diferència entre descriure’l en l’algorisme i escriure’l en un programa que el terminal puga executar.","E2":"1. Escriu els tres primers moviments de la teua ruta. Abans d’executar-los, anota en quina fila i columna creus que quedarà el robot.\n2. Prem «Executa un pas» tres voltes. Si el robot es bloqueja abans, para. Anota en quina fila i columna ha quedat.\n3. Ha quedat on pensaves? Si no, explica què ha passat.","E3":"1. Tria un canvi concret que has fet al programa base. Escriu la línia que has afegit o modificat i explica per què calia.\n2. Tria dos missatges consecutius. Explica per què apareixen en eixe orde i què canviaria en l’eixida si intercanviares les dos instruccions.","E4":"1. Després de corregir els tres errors i abans d’executar el programa, escriu els tres missatges que esperes vore en la consola, en orde.\n2. Executa’l en Godot i copia l’eixida real. Compara-la amb la predicció i explica com saps que el programa corregit funciona. Si hi ha alguna diferència, indica quina."};
+const reflectionCriteria={E1:"A01, A02",E2:"A03",E3:"A04, A05",E4:"A06"};
 const fresh=()=>({version,landscape:d.id,alias:"",plan:[],records:{},drafts:{},extensions:{},reflections:{}});
 const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const strings=x=>Array.isArray(x)&&x.every(s=>typeof s==="string"&&s.length<=50000);
@@ -104,7 +105,7 @@ function city(){
   const nodes=d.city.pins.map(([x,y],n)=>{
     const label=districtLabel(n), name=d.city.names[n], description=t("Districte ")+label+(name?" · "+name:"");
     const style=' style="--x:'+x+'%;--y:'+y+'%"';
-    return n===1&&market?'<a class="node active" href="#neon"'+style+' aria-label="'+esc(description)+'"><span>'+label+'</span></a>':n===0?'<a class="node active" href="#map"'+style+' aria-label="'+esc(description)+'"><span>'+label+'</span><strong>'+esc(name)+'</strong></a>':'<button type="button" class="node" data-action="district-'+n+'"'+style+' aria-label="'+esc(description+t(" · en preparació"))+'" aria-pressed="false">'+label+'</button>';
+    return n===1&&market?'<a class="node active" href="#neon"'+style+' aria-label="'+esc(description)+'"><span>'+label+'</span><strong>'+esc(name)+'</strong></a>':n===0?'<a class="node active" href="#map"'+style+' aria-label="'+esc(description)+'"><span>'+label+'</span><strong>'+esc(name)+'</strong></a>':'<button type="button" class="node" data-action="district-'+n+'"'+style+' aria-label="'+esc(description+t(" · en preparació"))+'" aria-pressed="false">'+label+'</button>';
   }).join("");
   return '<section class="city-map" aria-label="'+esc(t("Mapa interactiu dels districtes"))+'"><div class="city-title">'+title(t("ANY ")+d.year,d.city.name)+'</div>'+nodes+languagePicker()+(assessment?'<div class="city-certifications">'+link("certifications",certificationLabel())+'</div>':"")+'<p class="district-caption" id="district-status" role="status">'+esc(t("00 · Senyal actiu"))+'</p></section>'+
     (!hasPassport()&&!welcomed?'<dialog id="welcome" aria-labelledby="welcome-title"><form id="onboard">'+languagePicker()+'<p class="eyebrow">'+esc(t("TRANSMISSIÓ ENTRANT"))+'</p><h2 id="welcome-title">C.L.A.R.A.</h2><p>'+esc(d.city.welcome)+'</p><p>'+esc(d.city.onboarding)+'</p><label>'+esc(t("Nom o àlies"))+'<input name="name" id="welcome-name" required maxlength="100" type="text" autocomplete="nickname" autofocus></label><div class="actions"><button type="submit" class="primary">'+esc(t("Crea el passaport"))+'</button><label class="file-button button">'+esc(t("Ja tinc un passaport"))+'<input id="import" type="file" accept=".json,application/json"></label>'+button("skip-welcome",t("Continua al mapa"))+'</div><p id="welcome-status" class="error" role="status"></p></form></dialog>':"");
@@ -148,10 +149,10 @@ function godotSetup(){
 }
 function reflection(m){
   if(!Object.hasOwn(reflectionQuestions,m.id))return "";
-  return '<section class="panel"><h2>'+esc(t("Evidència per al nivell 3"))+'</h2><p id="reflection-help">'+esc(t("La resposta es guarda mentre escrius i s’inclou en l’informe per a Aules."))+'</p><label>'+esc(t(reflectionQuestions[m.id]))+'<textarea id="reflection" aria-describedby="reflection-help" rows="5" maxlength="4000">'+esc(p.reflections[m.id])+'</textarea></label></section>';
+  return '<section class="panel"><h2>'+esc(t("Evidència per al nivell 3"))+'</h2><p id="reflection-help">'+esc(t("La resposta es guarda mentre escrius i s’inclou en l’informe per a Aules."))+'</p><label>'+esc(t(reflectionQuestions[m.id])).replaceAll("\n","<br>")+'<textarea id="reflection" aria-describedby="reflection-help" rows="5" maxlength="4000">'+esc(p.reflections[m.id])+'</textarea></label></section>';
 }
 function mission(m){
-  return title(m.id+" / "+missionState(m),m.name)+(m.transmission?clara(m.transmission):"")+'<p>'+esc(m.brief)+'</p>'+dbLinks(m)+(d.godot.missions.includes(m.id)?godotSetup():"")+(m.code?'<h3>'+esc(t("Codi inicial"))+'</h3><pre>'+esc(m.code)+'</pre>':"")+(m.output?'<h3>'+esc(t("Eixida prevista"))+'</h3><pre>'+esc(m.output)+'</pre>':"")+
+  return title(m.id+" / "+missionState(m),m.name)+(m.transmission?clara(m.transmission):"")+'<p>'+esc(m.brief)+'</p>'+dbLinks(m)+(m.starterScript?'<div class="actions"><a class="button primary" href="'+esc(m.starterScript)+'" download="exercise.gd">'+esc(t("Descarrega exercise.gd amb els errors"))+'</a></div>':d.godot.missions.includes(m.id)?godotSetup():"")+(m.code?'<h3>'+esc(t("Codi inicial"))+'</h3><pre>'+esc(m.code)+'</pre>':"")+(m.output?'<h3>'+esc(t("Eixida prevista"))+'</h3><pre>'+esc(m.output)+'</pre>':"")+
   '<details id="mission-hints"><summary>'+esc(t("Ancles · pistes sense penalització"))+'</summary>'+m.hints.map((hint,i)=>'<details><summary>'+esc(t("Pista "))+(i+1)+'</summary><p>'+esc(hint)+'</p></details>').join("")+'</details>'+
   '<section class="panel">'+({order:ordering,robot,evidence}[m.type])(m)+'</section>'+reflection(m);
 }
@@ -177,7 +178,7 @@ function report(){
     const r=p.records[m.id];
     out.push("",m.id+" · "+m.name+" — "+missionState(m));
     const justification=p.reflections[m.id]?.trim();
-    if(justification)out.push("",t("Evidència per al nivell 3")+" · "+(m.id==="E1"?"A01, A02":"A03"),
+    if(justification)out.push("",t("Evidència per al nivell 3")+" · "+reflectionCriteria[m.id],
       t(reflectionQuestions[m.id]),justification,"");
     if(!r)continue;
     out.push(t("Criteris d’aprenentatge vinculats a esta evidència"));
@@ -196,6 +197,11 @@ function report(){
   return out.join("\n")+"\n";
 }
 function download(name,data,type){
+  const alias=p.alias.normalize("NFC").trim().replace(/[^\p{L}\p{M}\p{N}]+/gu,"-").slice(0,80).replace(/^-+|-+$/g,"");
+  if(alias){
+    const extension=name.lastIndexOf(".");
+    name=name.slice(0,extension)+"-"+alias+name.slice(extension);
+  }
   const url=URL.createObjectURL(new Blob([data],{type}));
   const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),2000);

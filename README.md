@@ -10,7 +10,7 @@ Amb Node.js instal·lat, executa `node verify.cjs` per comprovar el motor, la ru
 
 ## Projecte base de Godot
 
-La ruta comuna és E1–E4. En E3 i E4 trobaràs enllaços a Godot 4 i al projecte base `Code-City-Godot-Base.zip`. Descomprimix el ZIP, importa `project.godot` des de Godot i executa el projecte. En el panell **Eixida** ha d’aparéixer `System online`. En E3 s’edita `exercise.gd`. En E4, usa una còpia nova del projecte per reparar el fragment danyat.
+La ruta comuna és E1–E4. En E3 trobaràs enllaços a Godot 4 i al projecte base `Code-City-Godot-Base.zip`. Descomprimix el ZIP, importa `project.godot` des de Godot i executa el projecte. En el panell **Eixida** ha d’aparéixer `System online`. En E3 s’edita `exercise.gd`. En E4, descarrega E4-exercise.gd i usa’l per substituir exercise.gd en una còpia del projecte d’E3. Corregix els errors abans d’executar el projecte.
 
 ## Districte 01 · Neon Market
 
