@@ -3,3 +3,5 @@ body.city-screen header,body.city-screen footer{display:none}.city-screen #main{
 .language-picker{display:flex;flex-wrap:wrap;gap:.35rem;justify-content:flex-end;margin-bottom:.75rem}.language-picker button{background:#0b1524;color:var(--fg)}.language-picker button[aria-pressed=true]{color:var(--signal);border-color:var(--signal)}.city-map>.language-picker{position:absolute;top:1rem;right:.8rem;z-index:2}dialog .language-picker{margin-bottom:1rem}@media(max-width:530px){.city-map>.language-picker{top:5rem}.language-picker button{font-size:.78rem;padding:.3rem .46rem}}
 
 .city-certifications{position:absolute;left:1rem;bottom:.6rem;z-index:2}.district-caption{max-width:65%;text-align:right}@media(max-width:520px){.district-caption{bottom:3.1rem;max-width:90%}}
+
+.criterion-achieved{color:#86efac;font-weight:700}

@@ -35,11 +35,13 @@ function interfaceFor(route,p,lang,h,attempts={}){
   const {esc,link,title,clara}=h;
   const [available,completed,pending,draft,check,save,hints,starter,exportReport,objectives,choose,receipt,criteria,cxpPending]=c.ui;
   const [challenges,compactTitle,compactBrief,covered,basketTitle,basketBrief,basketField]=c.challenges;
-  const state=[d.types.length?completed:d.compact.length?covered:available,d.totals.length?completed:d.compact.length?covered:available,d.work.length?pending:d.draft.some(s=>s.trim())?draft:available];
+  const assessment=globalThis.codeCityAssessment;
+  const review=d.work.length?assessment?.reviewState(p,"01",codes,lang):"";
+  const state=[d.types.length?completed:d.compact.length?covered:available,d.totals.length?completed:d.compact.length?covered:available,d.work.length?(review||pending):d.draft.some(s=>s.trim())?draft:available];
   const actions=(links)=>'<div class="actions">'+links.join("")+'</div>';
   const names=c.names.map((name,i)=>ids[i]+" · "+name);
-  const marker=i=>state[i]===completed||state[i]===pending||state[i]===covered?"✓ ":"";
-  const objectiveList=indices=>'<ul>'+indices.map(i=>'<li>'+codes[i]+' · '+esc(c.objectives[i])+'</li>').join("")+'</ul>';
+  const marker=i=>state[i]===completed||state[i]===pending||state[i]===covered||(i===2&&review)?"✓ ":"";
+  const objectiveList=indices=>'<ul>'+indices.map(i=>'<li>'+(route==="neon-route"&&assessment?assessment.outcomeMark(p,codes[i],lang,esc)+' ':"")+codes[i]+' · '+esc(c.objectives[i])+'</li>').join("")+'</ul>';
   const challengeCards=(withHeading=true)=>{
     const [compactName,basketName,extraName,compactLine,basketLine,extraLine]=c.challengeCards;
     const cards=[

@@ -69,13 +69,32 @@ function decodeHistory(history){
  return history.reduce((acc,r)=>merge(acc,r,r?.studentName??""),[]);
 }
 function records(p){return (p.corrections??[]).filter(r=>normal(r.studentName)===normal(p.alias));}
+function outcomeLabel(level,locale,certified=false){
+ const l=words(locale);
+ return level>=2?(certified?l[12]:l[13]):level===1?l[14]:l[15];
+}
+function reviewState(p,district,ids,locale){
+ const reviewed=new Set(records(p).filter(r=>r.type==="mission_feedback"&&r.sourceId===district).flatMap(r=>Object.keys(r.outcomes)));
+ const count=ids.filter(id=>reviewed.has(id)).length;
+ if(!count)return "";
+ const complete=count===ids.length;
+ const labels={val:["Revisada parcialment","Revisada"],es:["Revisada parcialmente","Revisada"],en:["Partly reviewed","Reviewed"]};
+ return (labels[locale]??labels.val)[Number(complete)];
+}
+function outcomeMark(p,id,locale,esc){
+ const label=status(p,id,locale), l=words(locale);
+ const achieved=label===l[12]||label===l[13];
+ if(achieved)return '<span class="criterion-achieved" role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">✓</span>';
+ if(label)return '<span role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">–</span>';
+ return '<span role="img" aria-label="'+esc(({val:"Criteri treballat",es:"Criterio trabajado",en:"Covered criterion"})[locale]??"Criteri treballat")+'">○</span>';
+}
 function status(p,id,locale){
  const evidence=records(p).filter(r=>Object.hasOwn(r.outcomes,id));
  if(!evidence.length)return "";
  const l=words(locale);
  if(evidence.some(r=>r.type==="certification"&&r.outcomes[id]>=2))return l[12];
  const highest=Math.max(...evidence.map(r=>r.outcomes[id]));
- return highest>=2?l[13]:highest===1?l[14]:l[15];
+ return outcomeLabel(highest,locale);
 }
 function routePanel(p,ids,locale,esc){
  const outcomes=ids.map(id=>[id,status(p,id,locale)]).filter(([,label])=>label);
@@ -95,7 +114,7 @@ function page(p,locale,h){
  '<section class="panel"><p>'+esc(l[2])+'</p><label>'+esc(l[1])+' <input id="correction-import" type="file" accept=".json,application/json"></label></section>'+
  '<div class="grid"><section class="panel"><h2>'+esc(l[9])+' · '+[...xp.values()].reduce((sum,x)=>sum+x.points,0)+'</h2>'+list(xp,true)+'</section><section class="panel"><h2>'+esc(l[10])+'</h2>'+list(advanced,false)+'</section></div>'+
  routePanel(p,[...new Set(history.flatMap(r=>Object.keys(r.outcomes)))].sort(),locale,esc)+
- '<section class="panel"><h2>'+esc(l[8])+'</h2>'+(history.length?history.map(r=>'<details><summary>'+esc(r.sourceId+" · "+types[r.type]+" · "+r.date+" · #"+r.attempt)+'</summary><p>'+esc(r.feedback)+'</p><ul>'+Object.entries(r.outcomes).map(([id,level])=>'<li>'+id+' · '+level+'/3</li>').join("")+'</ul></details>').join(""):'<p>'+esc(l[11])+'</p>')+'</section>';
+ '<section class="panel"><h2>'+esc(l[8])+'</h2>'+(history.length?history.map(r=>'<details><summary>'+esc(r.sourceId+" · "+types[r.type]+" · "+r.date+" · #"+r.attempt)+'</summary><p>'+esc(r.feedback)+'</p><ul>'+Object.entries(r.outcomes).map(([id,level])=>'<li>'+id+' · '+esc(outcomeLabel(level,locale,r.type==="certification"))+'</li>').join("")+'</ul></details>').join(""):'<p>'+esc(l[11])+'</p>')+'</section>';
 }
 function marker(id,locale){
  const record=certificationFor(id);
@@ -111,5 +130,5 @@ function certification(locale,h){
  return title("CODE CITY",copy[0])+'<p>'+esc(copy[1])+'</p><div class="actions">'+link("data-sync",copy[5])+'</div><ol>'+
  schedule.map(item=>'<li class="panel"><h2>'+esc(item.id+" · "+item.name)+'</h2><p>'+esc(copy[2]+" "+item.units.join(" · ")+" / "+copy[3]+" "+item.units.at(-1))+'</p><p>'+esc(item.topics[index])+'</p></li>').join("")+'</ol>';
 }
-globalThis.codeCityAssessment={words,validate,merge,decodeHistory,status,routePanel,page,certification,criteria,marker,districtLink};
+globalThis.codeCityAssessment={words,validate,merge,decodeHistory,status,routePanel,reviewState,outcomeMark,page,certification,criteria,marker,districtLink};
 })();

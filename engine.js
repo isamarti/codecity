@@ -16,36 +16,53 @@ const fresh=()=>({version,landscape:d.id,alias:"",plan:[],records:{},drafts:{},e
 const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const strings=x=>Array.isArray(x)&&x.every(s=>typeof s==="string"&&s.length<=50000);
 const ids=d.mission.map(m=>m.id);
-function decode(raw){
+function decode(raw,onInvalid){
+  function invalid(message){
+    if(!onInvalid)throw Error(message);
+    onInvalid();
+  }
   const x=JSON.parse(raw);
   if(!object(x)||x.version!==version||x.landscape!==d.id||typeof x.alias!=="string"||x.alias.length>100||!Array.isArray(x.plan)||!x.plan.every(id=>ids.includes(id))) throw Error(t("El passaport no correspon a esta versió o paisatge."));
   const clean={...fresh(),alias:x.alias,plan:[...new Set(x.plan)]};
   for(const name of ["records","drafts","extensions"]){
-    if(!object(x[name])) throw Error(t("Falten dades del passaport."));
+    if(!object(x[name])){
+      invalid(t("Falten dades del passaport."));
+      continue;
+    }
     for(const [id,value] of Object.entries(x[name])){
       const m=d.mission.find(item=>item.id===id);
-      if(!m) throw Error(t("Missió desconeguda."));
+      if(!m){
+        invalid(t("Missió desconeguda."));
+        continue;
+      }
       const valid=name==="extensions"?m.lever&&typeof value==="string"&&value.trim()&&value.length<=50000:
         name==="drafts"?m.fields&&strings(value)&&value.length===m.fields.length:
         m.type==="order"?object(value)&&orderPass(value.order,value.answers):
         m.type==="robot"?object(value)&&Array.isArray(value.program)&&value.program.length<=120&&value.program.every(step=>Object.hasOwn(d.moves,step))&&simulate(value.program).state==="goal":
         object(value)&&strings(value.fields)&&value.fields.length===m.fields.length&&value.fields.every(s=>s.trim());
-      if(!valid) throw Error(t("Hi ha una evidència amb un format no vàlid."));
-      clean[name][id]=value;
+      if(valid)clean[name][id]=value;
+      else invalid(t("Hi ha una evidència amb un format no vàlid."));
     }
   }
+  if(x.practice!==undefined&&object(x.practice)){
+    const {order,answers,program}=x.practice;
+    const validOrder=Array.isArray(order)&&order.length===d.order.length&&new Set(order).size===order.length&&order.every(i=>Number.isInteger(i)&&i>=0&&i<d.order.length);
+    const validAnswers=Array.isArray(answers)&&answers.length===d.questions.length&&answers.every((i,q)=>Number.isInteger(i)&&i>=-1&&i<d.questions[q][1].length);
+    const validProgram=Array.isArray(program)&&program.length<=120&&program.every(step=>Object.hasOwn(d.moves,step));
+    clean.practice={...(validOrder&&validAnswers?{order,answers}:{}),...(validProgram?{program}:{})};
+  }
   if(x.reflections!==undefined){
-    if(!object(x.reflections))throw Error(t("Hi ha una evidència amb un format no vàlid."));
-    for(const [id,value] of Object.entries(x.reflections)){
-      if(!Object.hasOwn(reflectionQuestions,id)||typeof value!=="string"||value.length>4000)throw Error(t("Hi ha una evidència amb un format no vàlid."));
-      clean.reflections[id]=value;
+    if(!object(x.reflections))invalid(t("Hi ha una evidència amb un format no vàlid."));
+    else for(const [id,value] of Object.entries(x.reflections)){
+      if(Object.hasOwn(reflectionQuestions,id)&&typeof value==="string"&&value.length<=4000)clean.reflections[id]=value;
+      else invalid(t("Hi ha una evidència amb un format no vàlid."));
     }
   }
   if(x.corrections!==undefined&&assessment){
-    try {clean.corrections=assessment.decodeHistory(x.corrections);} catch {throw Error(assessmentWords()[7]);}
+    try {clean.corrections=assessment.decodeHistory(x.corrections);} catch {invalid(assessmentWords()[7]);}
   }
   if(x.market!==undefined&&market){
-    try {clean.market=market.validate(x.market);} catch {throw Error(t("Hi ha una evidència amb un format no vàlid."));}
+    try {clean.market=market.validate(x.market);} catch {invalid(t("Hi ha una evidència amb un format no vàlid."));}
   }
   return clean;
 }
@@ -71,25 +88,55 @@ const el=id=>document.getElementById(id);
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const welcomeKey=key+":welcome-dismissed";
 let p=fresh(), storageNotice="", message="", welcomed=false;
-try {const saved=localStorage.getItem(key);if(saved){p=decode(saved);welcomed=true;}} catch(e){storageNotice=t("No s’ha pogut llegir el passaport local. Importa una còpia si en tens una.");}
+const recoveryNotice={
+  val:"S’ha recuperat el progrés llegible del passaport. Algunes dades locals eren incompatibles.",
+  es:"Se ha recuperado el progreso legible del pasaporte. Algunos datos locales eran incompatibles.",
+  en:"Readable passport progress was restored. Some local data was incompatible."
+};
+try {
+  const saved=localStorage.getItem(key);
+  if(saved){
+    p=decode(saved,()=>{storageNotice=recoveryNotice[locale()];});
+    welcomed=true;
+  }
+} catch {storageNotice=t("No s’ha pogut llegir el passaport local. Importa una còpia si en tens una.");}
 function save(next=p){
   p=next;
-  try {localStorage.setItem(key,JSON.stringify(p));storageNotice="";} catch(e){storageNotice=t("El navegador no ha guardat els canvis. Exporta el JSON abans de tancar."); }
+  try {
+    const data=JSON.stringify(p);
+    localStorage.setItem(key,data);
+    if(localStorage.getItem(key)!==data)throw Error("storage");
+    storageNotice="";
+  } catch {storageNotice=t("El navegador no ha guardat els canvis. Exporta el JSON abans de tancar.");}
   if(el("storage"))el("storage").textContent=storageNotice;
+  return !storageNotice;
 }
-const session={order:[...d.shuffle],answers:d.questions.map(()=>-1),program:[],cursor:0,running:false,demo:0};
+const session={demo:0};
+function loadPractice(){
+  Object.assign(session,{
+    order:[...(p.practice?.order??p.records.E1?.order??d.shuffle)],
+    answers:[...(p.practice?.answers??p.records.E1?.answers??d.questions.map(()=>-1))],
+    program:[...(p.practice?.program??p.records.E2?.program??[])],
+    cursor:0,running:false
+  });
+}
+function savePractice(){
+  p.practice={order:[...session.order],answers:[...session.answers],program:[...session.program]};
+  save();
+}
+loadPractice();
 let activeMissions=d.mission.filter(m=>d.route.includes(m.id));
 const pages={city:"Ciutat",map:"Districte 00",bank:"Data Bank",plan:"Ruta",passport:"Passaport"};
 const objective=n=>"A"+String(n).padStart(2,"0");
 const card=n=>"DB00."+String(n).padStart(2,"0");
 const link=(id,label)=>'<a class="button" href="#'+id+'">'+esc(label)+'</a>';
 const button=(action,label,disabled=false)=>'<button type="button" data-action="'+action+'"'+(disabled?" disabled":"")+'>'+esc(label)+'</button>';
-const missionState=m=>p.records[m.id]?(m.fields?t("Pendent de validació"):t("Superada")):p.drafts[m.id]?.some(s=>s.trim())?t("Esborrany"):m.id==="M1"||m.id==="X1"?t("Alternativa disponible"):t("Disponible");
+const missionState=m=>p.records[m.id]?(m.fields?(assessment?.reviewState(p,"00",m.cover.map(objective),locale())||t("Pendent de validació")):t("Superada")):p.drafts[m.id]?.some(s=>s.trim())?t("Esborrany"):m.id==="M1"||m.id==="X1"?t("Alternativa disponible"):t("Disponible");
 const title=(small,big)=>'<p class="eyebrow">'+esc(small)+'</p><h1>'+esc(big)+'</h1>';
 const dbLinks=m=>'<div class="actions">'+m.db.map(n=>link("db-"+n,card(n))).join("")+'</div>';
 function clara(text){return '<aside class="panel"><div class="chip">C.L.A.R.A.</div><p>'+esc(text)+'</p></aside>';}
 const districtLabel=n=>String(n).padStart(2,"0");
-const hasPassport=()=>Boolean(p.alias.trim()||p.plan.length||Object.keys(p.records).length||Object.keys(p.drafts).length||Object.keys(p.extensions).length||Object.keys(p.reflections).length||p.market||p.corrections?.length);
+const hasPassport=()=>Boolean(p.alias.trim()||p.plan.length||Object.keys(p.records).length||Object.keys(p.drafts).length||Object.keys(p.extensions).length||Object.keys(p.reflections).length||p.market||p.corrections?.length||p.practice?.order||p.practice?.program?.length);
 try {welcomed=welcomed||localStorage.getItem(welcomeKey)==="1";} catch {}
 function dismissWelcome(){
   welcomed=true;
@@ -120,9 +167,9 @@ function plan(){
   const columns=d.objectives.map((_,i)=>'<th scope="col">'+objective(i+1)+'</th>').join("");
   const rows=activeMissions.map(m=>{
     const mark=p.records[m.id]?'<span class="status" aria-hidden="true">✓</span> ':"";
-    return '<tr><th scope="row"><a href="#'+m.id+'">'+m.id+' · '+esc(m.name)+'</a></th><td>'+mark+esc(missionState(m))+'</td>'+d.objectives.map((_,i)=>'<td>'+(m.cover.includes(i+1)?"✓":"·")+'</td>').join("")+'</tr>';
+    return '<tr><th scope="row"><a href="#'+m.id+'">'+m.id+' · '+esc(m.name)+'</a></th><td>'+mark+esc(missionState(m))+'</td>'+d.objectives.map((_,i)=>'<td>'+(m.cover.includes(i+1)?(assessment?.outcomeMark(p,objective(i+1),locale(),esc)??"○"):"·")+'</td>').join("")+'</tr>';
   }).join("");
-  return title(t("DISTRICTE 00"),t("Ruta E1–E4"))+'<p>'+esc(t("Un tick al costat de l’estat indica que has completat l’activitat o guardat l’evidència."))+'</p><div class="table"><table><thead><tr><th scope="col">'+esc(t("Missió"))+'</th><th scope="col">'+esc(t("Estat"))+'</th>'+columns+'</tr></thead><tbody>'+rows+'</tbody></table></div><ol>'+d.objectives.map((s,i)=>'<li>'+objective(i+1)+' · '+esc(s)+'</li>').join("")+'</ol>'+(assessment?assessment.routePanel(p,assessment.criteria['00'],locale(),esc)+assessment.districtLink('00',locale(),{link}):"");
+  return title(t("DISTRICTE 00"),t("Ruta E1–E4"))+'<p>'+esc(t("Al costat de l’estat, el tick indica activitat feta o evidència guardada. En les columnes, ○ indica un criteri treballat, ✓ verd un criteri assolit i – un criteri revisat encara per assolir."))+'</p><div class="table"><table><thead><tr><th scope="col">'+esc(t("Missió"))+'</th><th scope="col">'+esc(t("Estat"))+'</th>'+columns+'</tr></thead><tbody>'+rows+'</tbody></table></div><ol>'+d.objectives.map((s,i)=>'<li>'+objective(i+1)+' · '+esc(s)+'</li>').join("")+'</ol>'+(assessment?assessment.districtLink('00',locale(),{link}):"");
 
 }
 function ordering(){
@@ -219,7 +266,7 @@ function render(){
   if(assessment&&!inCity)navigation.certifications=certificationLabel();
   el("nav").innerHTML=inCity?"":Object.entries(navigation).map(([id,label])=>'<a href="#'+id+'"'+(r===id||(id==="bank"&&db)||(id==="map"&&m)?' aria-current="page"':'')+'>'+esc(t(label))+'</a>').join("");
   const focus=document.activeElement, action=focus?.dataset.action, imported=focus?.id==="import";
-  el("main").innerHTML='<p id="storage" class="error" role="status">'+esc(storageNotice)+'</p><p id="feedback" class="status" role="status">'+esc(message)+'</p>'+(!inCity?languagePicker():"")+(assessment&&r==="data-sync"?assessment.page(p,locale(),{esc,link,title}):assessment&&r==="certifications"?assessment.certification(locale(),{esc,title}):inMarket?market.interfaceFor(r,p,locale(),{esc,link,title,clara},marketAttempts)+(assessment&&r==="neon-route"?assessment.routePanel(p,assessment.criteria["01"],locale(),esc)+assessment.districtLink("01",locale(),{link}):""):m?mission(m):inCity?city():r==="plan"?plan():r==="passport"?passport():r==="bank"||db?bank(db?Number(db[1]):0):map());
+  el("main").innerHTML='<p id="storage" class="error" role="status">'+esc(storageNotice)+'</p><p id="feedback" class="status" role="status">'+esc(message)+'</p>'+(!inCity?languagePicker():"")+(assessment&&r==="data-sync"?assessment.page(p,locale(),{esc,link,title}):assessment&&r==="certifications"?assessment.certification(locale(),{esc,title}):inMarket?market.interfaceFor(r,p,locale(),{esc,link,title,clara},marketAttempts)+(assessment&&r==="neon-route"?assessment.districtLink("01",locale(),{link}):""):m?mission(m):inCity?city():r==="plan"?plan():r==="passport"?passport():r==="bank"||db?bank(db?Number(db[1]):0):map());
   if(action)el("main").querySelector('[data-action="'+action+'"]:not(:disabled)')?.focus({preventScroll:true});
   if(imported)el("import")?.focus({preventScroll:true});
   const welcome=el("welcome");
@@ -286,8 +333,9 @@ el("main").addEventListener("click",event=>{
   if(a==="robotEdit"||a==="robotReset"){session.running=false;session.cursor=0;if(a==="robotReset")session.program=[];}
   if(a==="undo")session.program.pop();
   if(a.startsWith("move-"))session.program.push(a.slice(5));
+  if(a==="undo"||a==="robotReset"||a.startsWith("move-"))savePractice();
   const swap=/^(up|down)-(\d+)$/.exec(a);
-  if(swap){const i=Number(swap[2]),j=i+(swap[1]==="up"?-1:1);[session.order[i],session.order[j]]=[session.order[j],session.order[i]];render();el("main").querySelector('[data-action="'+swap[1]+"-"+j+'"]:not(:disabled)')?.focus({preventScroll:true});return;}
+  if(swap){const i=Number(swap[2]),j=i+(swap[1]==="up"?-1:1);[session.order[i],session.order[j]]=[session.order[j],session.order[i]];savePractice();render();el("main").querySelector('[data-action="'+swap[1]+"-"+j+'"]:not(:disabled)')?.focus({preventScroll:true});return;}
   render();
 });
 el("main").addEventListener("input",event=>{
@@ -310,7 +358,10 @@ el("main").addEventListener("input",event=>{
 });
 el("main").addEventListener("change",async event=>{
   const input=event.target;
-  if(input.dataset.question!==undefined)session.answers[Number(input.dataset.question)]=Number(input.value);
+  if(input.dataset.question!==undefined){
+    session.answers[Number(input.dataset.question)]=Number(input.value);
+    savePractice();
+  }
   if(input.id==="correction-import"&&assessment){
     const file=input.files[0];
     if(!file)return;
@@ -320,7 +371,8 @@ el("main").addEventListener("change",async event=>{
       const history=p.corrections??[];
       const updated=assessment.merge(history,JSON.parse(await file.text()),p.alias);
       if(updated===history){feedback(words[4]);return;}
-      p.corrections=updated;save();feedback(words[3]);
+      p.corrections=updated;
+      feedback(save()?words[3]:storageNotice);
     }catch(error){feedback(words[error.message==="name"?5:error.message==="conflict"?6:7]);}
     return;
   }
@@ -330,7 +382,7 @@ el("main").addEventListener("change",async event=>{
     const verified=decode(await file.text());
     const different=p.alias.trim()&&p.alias!==verified.alias;
     const prompt=different?t("El fitxer porta un nom diferent: {name}. Vols substituir el passaport local?",{name:verified.alias||t("sense nom")}):t("Substituïxes el passaport local per este fitxer?");
-    if(confirm(prompt)){welcomed=true;save(verified);feedback(t("Passaport importat."));}
+    if(confirm(prompt)){welcomed=true;const saved=save(verified);loadPractice();feedback(saved?t("Passaport importat."):storageNotice);}
     else input.value="";
   }catch(e){const status=el("welcome-status");if(status){status.textContent=t("No s’ha importat el passaport.")+" "+(e instanceof SyntaxError?t("Hi ha una evidència amb un format no vàlid."):e.message);input.value="";}else feedback(t("No s’ha importat el passaport.")+" "+(e instanceof SyntaxError?t("Hi ha una evidència amb un format no vàlid."):e.message));}
 });
