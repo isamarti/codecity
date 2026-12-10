@@ -4,4 +4,10 @@ body.city-screen header,body.city-screen footer{display:none}.city-screen #main{
 
 .city-certifications{position:absolute;left:1rem;bottom:.6rem;z-index:2}.district-caption{max-width:65%;text-align:right}@media(max-width:520px){.district-caption{bottom:3.1rem;max-width:90%}}
 
-.criterion-achieved{color:#86efac;font-weight:700}
+.route-legend{display:flex;flex-wrap:wrap;list-style:none;padding:0;gap:.45rem 1.25rem}
+.criterion-level-1,.criterion-level-2,.criterion-level-3{font-weight:700}
+.criterion-level-1{color:#ff737f}
+.criterion-level-2{color:#ffb36b}
+.criterion-level-3{color:#86efac}
+
+.node.certification-node{width:clamp(2.15rem,4vw,3.2rem);background:#201628;border-color:#ff8bc8;color:#ffd2ea;font-size:clamp(.65rem,1.3vw,.98rem);z-index:1}

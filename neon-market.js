@@ -1,6 +1,6 @@
 (() => {
 "use strict";
-const ids=["01-E1","01-E2","01-E3"];
+const ids=["02-E1","02-E2","02-E3"];
 const typeAnswers=["String","int","float","bool"];
 const tickets=[[250,3,1000],[175,4,700]];
 const codes=["N01","N02","N03","N04"];
@@ -36,12 +36,12 @@ function interfaceFor(route,p,lang,h,attempts={}){
   const [available,completed,pending,draft,check,save,hints,starter,exportReport,objectives,choose,receipt,criteria,cxpPending]=c.ui;
   const [challenges,compactTitle,compactBrief,covered,basketTitle,basketBrief,basketField]=c.challenges;
   const assessment=globalThis.codeCityAssessment;
-  const review=d.work.length?assessment?.reviewState(p,"01",codes,lang):"";
+  const review=d.work.length?assessment?.reviewState(p,"02",codes,lang):"";
   const state=[d.types.length?completed:d.compact.length?covered:available,d.totals.length?completed:d.compact.length?covered:available,d.work.length?(review||pending):d.draft.some(s=>s.trim())?draft:available];
   const actions=(links)=>'<div class="actions">'+links.join("")+'</div>';
   const names=c.names.map((name,i)=>ids[i]+" · "+name);
   const marker=i=>state[i]===completed||state[i]===pending||state[i]===covered||(i===2&&review)?"✓ ":"";
-  const objectiveList=indices=>'<ul>'+indices.map(i=>'<li>'+(route==="neon-route"&&assessment?assessment.outcomeMark(p,codes[i],lang,esc)+' ':"")+codes[i]+' · '+esc(c.objectives[i])+'</li>').join("")+'</ul>';
+  const objectiveList=indices=>'<ul>'+indices.map(i=>'<li>'+codes[i]+' · '+esc(c.objectives[i])+'</li>').join("")+'</ul>';
   const challengeCards=(withHeading=true)=>{
     const [compactName,basketName,extraName,compactLine,basketLine,extraLine]=c.challengeCards;
     const cards=[
@@ -52,10 +52,17 @@ function interfaceFor(route,p,lang,h,attempts={}){
     return (withHeading?'<h2>'+esc(challenges)+'</h2>':"")+'<section class="grid">'+cards.map(([id,name,brief,status])=>'<article class="panel"><div class="chip">'+esc(status)+'</div><h3>'+esc(name)+'</h3><p>'+esc(brief)+'</p>'+link(id,name)+'</article>').join("")+'</section>';
   };
   if(route==="neon"){
-    return '<section class="hero" style="background:linear-gradient(90deg,#091116f0,#09111645),url(neon-market.jpg) center/cover">'+title("01 / 2186","Neon Market")+'<p>'+esc(c.goal)+'</p>'+actions([link("neon-bank",c.nav[1]),link("neon-route",c.nav[2]),link("neon-challenges",challenges)])+'</section>'+clara(c.intro)+'<section class="grid">'+ids.map((id,i)=>'<article class="panel"><div class="chip">'+id+' / '+esc(marker(i)+state[i])+'</div><h2>'+esc(c.names[i])+'</h2><p>'+esc(c.briefs[i])+'</p>'+link(id,c.names[i])+'</article>').join("")+'</section>'+challengeCards();
+    return '<section class="hero" style="background:linear-gradient(90deg,#091116f0,#09111645),url(neon-market.jpg) center/cover">'+title("02 / 2186","Neon Market")+'<p>'+esc(c.goal)+'</p>'+actions([link("neon-bank",c.nav[1]),link("neon-route",c.nav[2]),link("neon-challenges",challenges)])+'</section>'+clara(c.intro)+'<section class="grid">'+ids.map((id,i)=>'<article class="panel"><div class="chip">'+id+' / '+esc(marker(i)+state[i])+'</div><h2>'+esc(c.names[i])+'</h2><p>'+esc(c.briefs[i])+'</p>'+link(id,c.names[i])+'</article>').join("")+'</section>'+challengeCards();
   }
   if(route==="neon-bank")return title("NEON MARKET",c.nav[1])+c.cards.map(([name,body,code])=>'<article class="panel"><h2>'+esc(name)+'</h2><p>'+esc(body)+'</p><pre>'+esc(code)+'</pre></article>').join("");
-  if(route==="neon-route")return title("NEON MARKET",c.nav[2])+'<ol>'+ids.map((id,i)=>'<li><a href="#'+id+'">'+esc(names[i])+'</a> · '+esc(marker(i)+state[i])+'</li>').join("")+'</ol><h2>'+esc(objectives)+'</h2>'+objectiveList([0,1,2,3])+'<div class="actions"><button type="button" data-action="neon-report">'+esc(exportReport)+'</button></div>'+(d.extra.trim()?'<p class="status">10 '+esc(cxpPending)+' · N04</p>':"")+(d.basket.trim()?'<p class="status">15 '+esc(cxpPending)+' · N02</p>':"")+actions([link('neon-challenges',challenges)]);
+  if(route==="neon-route")return title("NEON MARKET",c.nav[2])+assessment.routeTable(p,codes.map((code,i)=>[code,c.objectives[i]]),[
+    ...ids.map((id,i)=>({id,name:names[i],state:state[i],done:Boolean(marker(i)),cover:cover[i].map(index=>codes[index])})),
+    ...[
+      [c.challengeCards[0],d.compact.length,completed,["N01","N02"]],
+      [c.challengeCards[1],d.basket.trim(),pending,["N02"]],
+      [c.challengeCards[2],d.extra.trim(),pending,["N04"]]
+    ].map(([name,saved,status,cover],i)=>({id:challengeRoutes[i+1],name,state:saved?status:available,done:Boolean(saved),cover}))
+  ],lang,esc)+'<div class="actions"><button type="button" data-action="neon-report">'+esc(exportReport)+'</button></div>'+(d.extra.trim()?'<p class="status">10 '+esc(cxpPending)+' · N04</p>':"")+(d.basket.trim()?'<p class="status">15 '+esc(cxpPending)+' · N02</p>':"")+actions([link('neon-challenges',challenges)]);
   const i=ids.indexOf(route);
   const form=(name,body,label)=>'<form class="panel" data-neon-form="'+name+'">'+body+'<button class="primary">'+esc(label)+'</button></form>';
   const types=values=>c.typeFields.map((label,j)=>'<label>'+esc(label)+'<select required name="type'+j+'"><option value="">'+esc(choose)+'</option>'+["int","String","bool","float"].map(type=>'<option'+(values[j]===type?" selected":"")+'>'+type+'</option>').join("")+'</select></label>').join("");
@@ -83,14 +90,14 @@ function interfaceFor(route,p,lang,h,attempts={}){
   } else {
     const values=d.draft.length?d.draft:d.work;
     const field=(label,j)=>'<label>'+esc(label)+'<textarea required name="field'+j+'" rows="5" maxlength="12000">'+esc(values[j])+'</textarea></label>';
-    work='<section class="panel"><p>'+esc(c.codeBrief)+'</p><p>'+esc(c.cases)+'</p><a class="button" href="Code-City-Godot-Base.zip" download>'+esc(starter)+'</a></section>'+form("work",c.fields.map(field).join(""),save);
+    work='<section class="panel"><p>'+esc(c.codeBrief)+'</p><p>'+esc(c.cases)+'</p><a class="button" href="Central-de-Registre-Godot.zip" download>'+esc(starter)+'</a></section>'+form("work",c.fields.map(field).join(""),save);
   }
   return title(route+" / "+state[i],c.names[i])+clara(c.voice[i])+actions([link("neon-bank",c.nav[1]),link("neon-route",c.nav[2]),link("neon-challenges",challenges)])+help+work+'<h2>'+esc(criteria)+'</h2>'+objectiveList(cover[i]);
 }
 function report(p,lang){
   const c=globalThis.neonContent[lang]??globalThis.neonContent.val, d=p.market??newState();
   const labels=c.ui, evidence=[d.types.map((v,i)=>c.typeFields[i]+": "+v),d.totals.map((v,i)=>c.ui[11]+" "+(i<2?"A":"B")+" / "+c.caseFields[3+i%2]+": "+v),d.work.map((v,i)=>c.fields[i]+"\n"+v)];
-  const lines=["01 / NEON MARKET / Mission Report",p.alias||"—"];
+  const lines=["02 / NEON MARKET / Mission Report",p.alias||"—"];
   for(const [i,name] of c.names.entries()){
     lines.push("",ids[i]+" · "+name+" — "+(evidence[i].length?labels[i===2?2:1]:i<2&&d.compact.length?c.challenges[3]:labels[0]));
     if(evidence[i].length)lines.push(...cover[i].map(j=>codes[j]+" · "+c.objectives[j]),...evidence[i]);

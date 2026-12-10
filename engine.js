@@ -1,6 +1,7 @@
 (() => {
 "use strict";
 const language=globalThis.codeCityLanguage, market=globalThis.neonMarket, assessment=globalThis.codeCityAssessment;
+const registry=globalThis.codeCityRegistry;
 const assessmentWords=()=>assessment.words(locale());
 const certificationLabel=()=>locale()==="en"?"Certifications":locale()==="es"?"Certificaciones":"Certificacions";
 const locale=()=>language?.current??"val";
@@ -63,6 +64,9 @@ function decode(raw,onInvalid){
   }
   if(x.market!==undefined&&market){
     try {clean.market=market.validate(x.market);} catch {invalid(t("Hi ha una evidència amb un format no vàlid."));}
+  }
+  if(x.registry!==undefined&&registry){
+    try {clean.registry=registry.validate(x.registry);} catch {invalid(t("Hi ha una evidència amb un format no vàlid."));}
   }
   return clean;
 }
@@ -136,7 +140,7 @@ const title=(small,big)=>'<p class="eyebrow">'+esc(small)+'</p><h1>'+esc(big)+'<
 const dbLinks=m=>'<div class="actions">'+m.db.map(n=>link("db-"+n,card(n))).join("")+'</div>';
 function clara(text){return '<aside class="panel"><div class="chip">C.L.A.R.A.</div><p>'+esc(text)+'</p></aside>';}
 const districtLabel=n=>String(n).padStart(2,"0");
-const hasPassport=()=>Boolean(p.alias.trim()||p.plan.length||Object.keys(p.records).length||Object.keys(p.drafts).length||Object.keys(p.extensions).length||Object.keys(p.reflections).length||p.market||p.corrections?.length||p.practice?.order||p.practice?.program?.length);
+const hasPassport=()=>Boolean(p.alias.trim()||p.plan.length||Object.keys(p.records).length||Object.keys(p.drafts).length||Object.keys(p.extensions).length||Object.keys(p.reflections).length||p.market||p.registry||p.corrections?.length||p.practice?.order||p.practice?.program?.length);
 try {welcomed=welcomed||localStorage.getItem(welcomeKey)==="1";} catch {}
 function dismissWelcome(){
   welcomed=true;
@@ -150,11 +154,12 @@ function languagePicker(){
 }
 function city(){
   const nodes=d.city.pins.map(([x,y],n)=>{
-    const label=districtLabel(n), name=d.city.names[n], description=t("Districte ")+label+(name?" · "+name:"");
+    const label=districtLabel(n), name=n===1?"Central de Registre":n===2?"Neon Market":d.city.names[n], description=t("Districte ")+label+(name?" · "+name:"");
     const style=' style="--x:'+x+'%;--y:'+y+'%"';
-    return n===1&&market?'<a class="node active" href="#neon"'+style+' aria-label="'+esc(description)+'"><span>'+label+'</span><strong>'+esc(name)+'</strong></a>':n===0?'<a class="node active" href="#map"'+style+' aria-label="'+esc(description)+'"><span>'+label+'</span><strong>'+esc(name)+'</strong></a>':'<button type="button" class="node" data-action="district-'+n+'"'+style+' aria-label="'+esc(description+t(" · en preparació"))+'" aria-pressed="false">'+label+'</button>';
+    return n===1&&registry?'<a class="node active" href="#registry"'+style+' aria-label="'+esc(description)+'"><span>'+label+'</span><strong>'+esc(name)+'</strong></a>':n===2&&market?'<a class="node active" href="#neon"'+style+' aria-label="'+esc(description)+'"><span>'+label+'</span><strong>'+esc(name)+'</strong></a>':n===0?'<a class="node active" href="#map"'+style+' aria-label="'+esc(description)+'"><span>'+label+'</span><strong>'+esc(name)+'</strong></a>':'<button type="button" class="node" data-action="district-'+n+'"'+style+' aria-label="'+esc(description+t(" · en preparació"))+'" aria-pressed="false">'+label+'</button>';
   }).join("");
-  return '<section class="city-map" aria-label="'+esc(t("Mapa interactiu dels districtes"))+'"><div class="city-title">'+title(t("ANY ")+d.year,d.city.name)+'</div>'+nodes+languagePicker()+(assessment?'<div class="city-certifications">'+link("certifications",certificationLabel())+'</div>':"")+'<p class="district-caption" id="district-status" role="status">'+esc(t("00 · Senyal actiu"))+'</p></section>'+
+  const c01=assessment?'<a class="node certification-node" href="#C01" style="--x:38%;--y:35%" aria-label="C01 · System Operator">C01</a>':"";
+  return '<section class="city-map" aria-label="'+esc(t("Mapa interactiu dels districtes"))+'"><div class="city-title">'+title(t("ANY ")+d.year,d.city.name)+'</div>'+nodes+c01+languagePicker()+(assessment?'<div class="city-certifications">'+link("certifications",certificationLabel())+'</div>':"")+'<p class="district-caption" id="district-status" role="status">'+esc(t("00 · Senyal actiu"))+'</p></section>'+
     (!hasPassport()&&!welcomed?'<dialog id="welcome" aria-labelledby="welcome-title"><form id="onboard">'+languagePicker()+'<p class="eyebrow">'+esc(t("TRANSMISSIÓ ENTRANT"))+'</p><h2 id="welcome-title">C.L.A.R.A.</h2><p>'+esc(d.city.welcome)+'</p><p>'+esc(d.city.onboarding)+'</p><label>'+esc(t("Nom o àlies"))+'<input name="name" id="welcome-name" required maxlength="100" type="text" autocomplete="nickname" autofocus></label><div class="actions"><button type="submit" class="primary">'+esc(t("Crea el passaport"))+'</button><label class="file-button button">'+esc(t("Ja tinc un passaport"))+'<input id="import" type="file" accept=".json,application/json"></label>'+button("skip-welcome",t("Continua al mapa"))+'</div><p id="welcome-status" class="error" role="status"></p></form></dialog>':"");
 }
 function map(){
@@ -164,13 +169,12 @@ function bank(selected){
   return title(t("ARXIU DEL DISTRICTE"),"Data Bank")+'<div class="actions">'+d.cards.map((_,i)=>link("db-"+(i+1),card(i+1))).join("")+'</div><p></p>'+d.cards.map(([name,body,code],i)=>selected&&selected!==i+1?"":'<article class="panel"><p class="chip">'+card(i+1)+'</p><h2>'+esc(name)+'</h2><p>'+esc(body)+'</p>'+(code?'<pre>'+esc(code)+'</pre>':"")+(i===3?'<pre aria-live="polite">'+esc(d.demo.slice(0,session.demo).join("\n")||t("Eixida buida"))+'</pre><div class="actions">'+button("demo",t("Executa instrucció"),session.demo>=d.demo.length)+button("demoReset",t("Reinicia"))+'</div>':"")+'</article>').join("");
 }
 function plan(){
-  const columns=d.objectives.map((_,i)=>'<th scope="col">'+objective(i+1)+'</th>').join("");
-  const rows=activeMissions.map(m=>{
-    const mark=p.records[m.id]?'<span class="status" aria-hidden="true">✓</span> ':"";
-    return '<tr><th scope="row"><a href="#'+m.id+'">'+m.id+' · '+esc(m.name)+'</a></th><td>'+mark+esc(missionState(m))+'</td>'+d.objectives.map((_,i)=>'<td>'+(m.cover.includes(i+1)?(assessment?.outcomeMark(p,objective(i+1),locale(),esc)??"○"):"·")+'</td>').join("")+'</tr>';
-  }).join("");
-  return title(t("DISTRICTE 00"),t("Ruta E1–E4"))+'<p>'+esc(t("Al costat de l’estat, el tick indica activitat feta o evidència guardada. En les columnes, ○ indica un criteri treballat, ✓ verd un criteri assolit i – un criteri revisat encara per assolir."))+'</p><div class="table"><table><thead><tr><th scope="col">'+esc(t("Missió"))+'</th><th scope="col">'+esc(t("Estat"))+'</th>'+columns+'</tr></thead><tbody>'+rows+'</tbody></table></div><ol>'+d.objectives.map((s,i)=>'<li>'+objective(i+1)+' · '+esc(s)+'</li>').join("")+'</ol>'+(assessment?assessment.districtLink('00',locale(),{link}):"");
-
+  const objectives=d.objectives.map((label,i)=>[objective(i+1),label]);
+  const missions=activeMissions.map(m=>({
+    id:m.id,name:m.id+" · "+m.name,state:missionState(m),done:Boolean(p.records[m.id]),cover:m.cover.map(objective)
+  }));
+  return title(t("DISTRICTE 00"),t("Ruta E1–E4"))+
+    assessment.routeTable(p,objectives,missions,locale(),esc)+assessment.districtLink("00",locale(),{link});
 }
 function ordering(){
   return '<h2>'+esc(t("Ordena el protocol"))+'</h2><ol class="order">'+session.order.map((n,i)=>'<li>'+esc(d.order[n])+' '+button("up-"+i,t("↑ Puja"),i===0)+button("down-"+i,t("↓ Baixa"),i===session.order.length-1)+'</li>').join("")+'</ol><h2>'+esc(t("Comprova les dependències"))+'</h2>'+d.questions.map(([q,options],i)=>'<fieldset><legend>'+esc(q)+'</legend>'+options.map((a,j)=>'<label><input type="radio" name="q'+i+'" data-question="'+i+'" value="'+j+'" '+(session.answers[i]===j?"checked":"")+'> '+esc(a)+'</label>').join("")+'</fieldset>').join("")+button("checkOrder",t("Comprova E1"));
@@ -215,8 +219,8 @@ function progress(n){
 const pending=()=>d.mission.reduce((sum,m)=>sum+(p.extensions[m.id]?m.lever[1]:0),0);
 function passport(){
   const missing=d.objectives.map((_,i)=>i+1).filter(n=>progress(n)===t("Per iniciar"));
-  const assessmentLinks=assessment?'<div class="actions">'+link("data-sync",assessmentWords()[0])+link("certifications",certificationLabel())+'</div>':"";
-  const marketLink=market?'<div class="actions">'+link("neon-route","01 · Neon Market")+'</div>':"";
+  const assessmentLinks=assessment?'<div class="actions">'+link("global-route",assessment.globalLabel(locale()))+link("data-sync",assessmentWords()[0])+link("certifications",certificationLabel())+'</div>':"";
+  const marketLink=market?'<div class="actions">'+link("registry-route","01 · Central de Registre")+link("neon-route","02 · Neon Market")+'</div>':"";
   return title(d.district,t("Passaport"))+assessmentLinks+marketLink+'<label>'+esc(t("Àlies"))+'<input id="alias" maxlength="100" type="text" value="'+esc(p.alias)+'"></label>'+(pending()?'<p class="status">'+pending()+esc(t(" XP+ pendents de versions anteriors"))+'</p>':'')+'<div class="actions">'+button("json",t("Exporta passaport JSON"))+button("report",t("Exporta informe per a Aules"))+'</div><label>'+esc(t("Importa un JSON i substituïx el passaport local"))+'<input id="import" type="file" accept=".json,application/json"></label><section class="grid"><article class="panel"><h2>'+esc(t("Missions"))+'</h2><ul>'+activeMissions.map(m=>'<li><a href="#'+m.id+'">'+m.id+' · '+esc(m.name)+'</a><br>'+missionState(m)+'</li>').join("")+'</ul></article><article class="panel"><h2>'+esc(t("Soc capaç de…"))+'</h2><ul>'+d.objectives.map((s,i)=>'<li>'+objective(i+1)+' · '+esc(s)+'<br><span class="status">'+progress(i+1)+'</span></li>').join("")+'</ul></article></section>'+clara(missing.length?t("Tens aprenentatges per iniciar: {items}. Consulta la ruta E1–E4.",{items:missing.map(objective).join(", ")}):t("Revisa les evidències i prepara el Mission Report."))+'<p>'+esc(t("La certificació i la qualificació es gestionen en Aules després de la revisió docent."))+'</p>';
 }
 function report(){
@@ -255,6 +259,13 @@ function download(name,data,type){
 }
 function route(){return location.hash.slice(1)||"city";}
 function selected(){return activeMissions.find(m=>m.id===route());}
+function districtObjectives(){
+  return [
+    {id:"00",name:"The Underground",objectives:d.objectives.map((label,i)=>[objective(i+1),label])},
+    {id:"01",name:"Central de Registre",objectives:registry.objectives(locale())},
+    {id:"02",name:"Neon Market",objectives:marketCopy().objectives.map((label,i)=>[assessment.criteria["02"][i],label])}
+  ];
+}
 function render(){
   const r=route(), m=selected(), db=/^db-(\d+)$/.exec(r);
   const inCity=r==="city"||r==="main", inMarket=market?.matches(r);
@@ -262,11 +273,14 @@ function render(){
   document.documentElement.lang=language?.current==="val"?"ca-valencia":language?.current||"ca-valencia";
   el("nav").setAttribute("aria-label",t("Navegació"));
   el("skip").textContent=t("Ves al contingut");
-  const navigation=inMarket?{city:"Ciutat",neon:marketCopy().nav[0],"neon-bank":marketCopy().nav[1],"neon-route":marketCopy().nav[2],passport:"Passaport"}:{...pages};
-  if(assessment&&!inCity)navigation.certifications=certificationLabel();
+  const navigation=registry?.matches(r)?{city:"Ciutat",registry:"Central de Registre","registry-bank":"Data Bank","registry-route":"Ruta",passport:"Passaport"}:inMarket?{city:"Ciutat",neon:marketCopy().nav[0],"neon-bank":marketCopy().nav[1],"neon-route":marketCopy().nav[2],passport:"Passaport"}:{...pages};
+  if(assessment&&!inCity){
+    navigation["global-route"]=assessment.globalLabel(locale());
+    navigation.certifications=certificationLabel();
+  }
   el("nav").innerHTML=inCity?"":Object.entries(navigation).map(([id,label])=>'<a href="#'+id+'"'+(r===id||(id==="bank"&&db)||(id==="map"&&m)?' aria-current="page"':'')+'>'+esc(t(label))+'</a>').join("");
   const focus=document.activeElement, action=focus?.dataset.action, imported=focus?.id==="import";
-  el("main").innerHTML='<p id="storage" class="error" role="status">'+esc(storageNotice)+'</p><p id="feedback" class="status" role="status">'+esc(message)+'</p>'+(!inCity?languagePicker():"")+(assessment&&r==="data-sync"?assessment.page(p,locale(),{esc,link,title}):assessment&&r==="certifications"?assessment.certification(locale(),{esc,title}):inMarket?market.interfaceFor(r,p,locale(),{esc,link,title,clara},marketAttempts)+(assessment&&r==="neon-route"?assessment.districtLink("01",locale(),{link}):""):m?mission(m):inCity?city():r==="plan"?plan():r==="passport"?passport():r==="bank"||db?bank(db?Number(db[1]):0):map());
+  el("main").innerHTML='<p id="storage" class="error" role="status">'+esc(storageNotice)+'</p><p id="feedback" class="status" role="status">'+esc(message)+'</p>'+(!inCity?languagePicker():"")+(assessment&&r==="C01"?assessment.c01(locale(),{esc,link,title},districtObjectives()):assessment&&r==="global-route"?assessment.globalRoute(p,locale(),{esc,link,title},districtObjectives()):assessment&&r==="data-sync"?assessment.page(p,locale(),{esc,link,title}):assessment&&r==="certifications"?assessment.certification(locale(),{esc,title}):registry?.matches(r)?registry.page(r,p,locale(),{esc,link,title,clara})+(assessment&&r==="registry-route"?assessment.districtLink("01",locale(),{link}):""):inMarket?market.interfaceFor(r,p,locale(),{esc,link,title,clara},marketAttempts)+(assessment&&r==="neon-route"?assessment.districtLink("02",locale(),{link}):""):m?mission(m):inCity?city():r==="plan"?plan():r==="passport"?passport():r==="bank"||db?bank(db?Number(db[1]):0):map());
   if(action)el("main").querySelector('[data-action="'+action+'"]:not(:disabled)')?.focus({preventScroll:true});
   if(imported)el("import")?.focus({preventScroll:true});
   const welcome=el("welcome");
@@ -319,6 +333,7 @@ el("main").addEventListener("click",event=>{
     for(const node of el("main").querySelectorAll("button.node"))node.setAttribute("aria-pressed",String(node.dataset.action===a));
     return;
   }
+  if(a==="registry-report"){download("central-de-registre-mission-report.txt",registry.report(p),"text/plain;charset=utf-8");return;}
   if(a==="neon-report"){download("neon-market-mission-report.txt",market.report(p,locale()),"text/plain;charset=utf-8");return;}
   if(a==="json"){download("passport.json",JSON.stringify(p,null,2),"application/json");return;}
   if(a==="report"){download("mission-report.txt",report(),"text/plain;charset=utf-8");return;}
@@ -396,6 +411,13 @@ el("main").addEventListener("submit",event=>{
     return;
   }
   const values=[...new FormData(event.target).values()].map(s=>s.trim());
+  const registryId=event.target.dataset.registryForm;
+  if(registryId&&registry?.matches(route())){
+    if(values.some(value=>!value))return feedback(t("Completa tots els camps."));
+    p.registry=registry.validate({...p.registry,[registryId]:values});
+    feedback(save()?t("Guardat. Pendent de validació docent."):storageNotice);
+    return;
+  }
   const marketForm=event.target.dataset.neonForm;
   if(marketForm&&market?.matches(route())){
     const labels=marketCopy().feedback;

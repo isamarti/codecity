@@ -1,6 +1,7 @@
 (() => {
 "use strict";
-const criteria={"00":["A01","A02","A03","A04","A05","A06"],"01":["N01","N02","N03","N04"]};
+const criteria={"00":["A01","A02","A03","A04","A05","A06"],"01":["R01","R02","R03","R04"],"02":["N01","N02","N03","N04"]};
+const crossDistrict={"01":["A04","A05"],"02":["A04","A05","R03","R04"]};
 const schedule=[
  {id:"C01",name:"System Operator",units:["00","01","02"],topics:["Algorismes, variables, tipus i operadors","Algoritmos, variables, tipos y operadores","Algorithms, variables, types and operators"]},
  {id:"C02",name:"Security Agent",units:["03"],topics:["Condicionals i operadors lògics","Condicionales y operadores lógicos","Conditionals and logical operators"]},
@@ -37,11 +38,16 @@ function validate(x){
  const certification=schedule.find(item=>item.id===x.sourceId);
  if(x.type==="certification"?!certification:!districts.includes(x.sourceId))fail();
  const finalDistrict=certification?.units.at(-1);
- const allowed=x.type==="certification"?districts.filter(id=>id<=finalDistrict):[x.sourceId];
+
  if(!object(x.outcomes)||!Array.isArray(x.xp)||!Array.isArray(x.advanced)||x.xp.length>30||x.advanced.length>30||typeof x.feedback!=="string"||x.feedback.length>4000)fail();
+ const evidenceIds=[...Object.keys(x.outcomes),...x.xp.map(item=>item?.criterion),...x.advanced.map(item=>item?.criterion)];
+ const legacyMarket=x.sourceId==="01"&&evidenceIds.length&&evidenceIds.every(id=>criteria["02"].includes(id));
+ const sourceId=legacyMarket?"02":x.sourceId;
+ const allowed=x.type==="certification"?districts.filter(id=>id<=finalDistrict):[sourceId];
  const outcomes={};
  for(const [id,level] of Object.entries(x.outcomes)){
-   if(!validCriterion(id,allowed)||!Number.isInteger(level)||level<0||level>3)fail();
+   const crossCredit=x.type==="mission_feedback"&&crossDistrict[sourceId]?.includes(id);
+   if(!(validCriterion(id,allowed)||crossCredit)||!Number.isInteger(level)||level<0||level>3)fail();
    outcomes[id]=level;
  }
  const keys=new Set();
@@ -51,7 +57,7 @@ function validate(x){
    if(kind==="xp"&&(!Number.isInteger(item.points)||item.points<1||item.points>1000))fail();
    return {id:item.id,criterion:item.criterion,label:item.label,...(kind==="xp"?{points:item.points}:{})};
  });
- return {schemaVersion:1,landscapeId:"code-city",type:x.type,sourceId:x.sourceId,studentName:x.studentName.trim(),attempt:x.attempt,date:x.date,outcomes:Object.fromEntries(Object.entries(outcomes).sort()),xp:entries(x.xp,"xp").sort((a,b)=>a.id.localeCompare(b.id)),advanced:entries(x.advanced,"advanced").sort((a,b)=>a.id.localeCompare(b.id)),feedback:x.feedback};
+ return {schemaVersion:1,landscapeId:"code-city",type:x.type,sourceId,studentName:x.studentName.trim(),attempt:x.attempt,date:x.date,outcomes:Object.fromEntries(Object.entries(outcomes).sort()),xp:entries(x.xp,"xp").sort((a,b)=>a.id.localeCompare(b.id)),advanced:entries(x.advanced,"advanced").sort((a,b)=>a.id.localeCompare(b.id)),feedback:x.feedback};
 }
 function merge(history,raw,alias){
  const record=validate(raw);
@@ -81,12 +87,67 @@ function reviewState(p,district,ids,locale){
  const labels={val:["Revisada parcialment","Revisada"],es:["Revisada parcialmente","Revisada"],en:["Partly reviewed","Reviewed"]};
  return (labels[locale]??labels.val)[Number(complete)];
 }
-function outcomeMark(p,id,locale,esc){
- const label=status(p,id,locale), l=words(locale);
- const achieved=label===l[12]||label===l[13];
- if(achieved)return '<span class="criterion-achieved" role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">✓</span>';
- if(label)return '<span role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">–</span>';
- return '<span role="img" aria-label="'+esc(({val:"Criteri treballat",es:"Criterio trabajado",en:"Covered criterion"})[locale]??"Criteri treballat")+'">○</span>';
+const routeLabels={
+ val:["Missió","Estat","Sense correcció","Nivell","El tick de l’estat indica que has fet l’activitat o guardat l’evidència."],
+ es:["Misión","Estado","Sin corrección","Nivel","La marca del estado indica que has completado la actividad o guardado la evidencia."],
+ en:["Mission","Status","Awaiting review","Level","The tick next to the status marks a completed activity or saved evidence."]
+};
+function levelMark(level,locale,esc){
+ const [, , awaiting, levelName]=routeLabels[locale]??routeLabels.val;
+ const label=level===undefined?awaiting:levelName+" "+level;
+ const glyph=level>0?"✓":"○";
+ return '<span class="criterion-level-'+(level??0)+'" role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+glyph+'</span>';
+}
+function routeTable(p,objectives,missions,locale,esc){
+ const [missionLabel,stateLabel,awaiting,levelName,help]=routeLabels[locale]??routeLabels.val;
+ const best=bestEvidence(p);
+ const legend=[0,1,2,3].map(level=>'<li>'+levelMark(level,locale,esc)+' '+esc(levelName+" "+level+(level===0?" / "+awaiting:""))+'</li>').join("");
+ const headings=objectives.map(([id])=>'<th scope="col">'+esc(id)+'</th>').join("");
+ const rows=missions.map(({id,name,state,done,cover})=>{
+   const cells=objectives.map(([criterion])=>'<td>'+(cover.includes(criterion)?levelMark(best.get(criterion)?.level,locale,esc):"·")+'</td>').join("");
+   const mark=done?'<span class="status" aria-hidden="true">✓</span> ':"";
+   return '<tr><th scope="row"><a href="#'+esc(id)+'">'+esc(name)+'</a></th><td>'+mark+esc(state)+'</td>'+cells+'</tr>';
+ }).join("");
+ return '<p>'+esc(help)+'</p><ul class="route-legend">'+legend+'</ul>'+
+   '<div class="table"><table><thead><tr><th scope="col">'+esc(missionLabel)+'</th><th scope="col">'+esc(stateLabel)+'</th>'+headings+
+   '</tr></thead><tbody>'+rows+'</tbody></table></div><ul>'+objectives.map(([id,label])=>'<li>'+esc(id+" · "+label)+'</li>').join("")+'</ul>';
+}
+function bestEvidence(p){
+ const best=new Map();
+ const history=records(p).slice().sort((a,b)=>b.date.localeCompare(a.date)||b.attempt-a.attempt);
+ for(const record of history){
+   for(const [id,level] of Object.entries(record.outcomes)){
+     if(!best.has(id)||level>best.get(id).level)best.set(id,{level,record});
+   }
+ }
+ return best;
+}
+const globalCopy={
+ val:["Ruta global","Aprenentatge","Millor nivell","Evidència","Sense correcció","Consulta el millor nivell registrat per criteri i d’on prové.","Correcció de districte","Certificació","Ampliació"],
+ es:["Ruta global","Aprendizaje","Mejor nivel","Evidencia","Sin corrección","Consulta el mejor nivel registrado por criterio y su origen.","Corrección de distrito","Certificación","Ampliación"],
+ en:["Global route","Learning outcome","Best level","Evidence","Awaiting review","See the best recorded level for each outcome and the evidence behind it.","District feedback","Certification","Extension"]
+};
+const globalLabel=locale=>(globalCopy[locale]??globalCopy.val)[0];
+function globalRoute(p,locale,h,groups){
+ const {esc,link,title}=h;
+ const [heading,learning,bestLevel,evidence,awaiting,intro,district,certification,extension]=globalCopy[locale]??globalCopy.val;
+ const best=bestEvidence(p);
+ const names=new Map(groups.map(group=>[group.id,group.name]));
+ const sourceLabel=record=>{
+   const name=names.get(record.sourceId)??schedule.find(item=>item.id===record.sourceId)?.name;
+   const kind=record.type==="certification"?certification:record.type==="extension"?extension:district;
+   return [kind,record.sourceId,name,record.date].filter(Boolean).join(" · ");
+ };
+ const table=(objectives)=>'<div class="table"><table><thead><tr>'+[learning,bestLevel,evidence].map(label=>'<th scope="col">'+esc(label)+'</th>').join("")+'</tr></thead><tbody>'+
+   objectives.map(([id,label])=>{
+     const result=best.get(id);
+     return '<tr><th scope="row">'+esc(id+(label?" · "+label:""))+'</th><td>'+levelMark(result?.level,locale,esc)+(result?" "+result.level:"")+'</td><td>'+esc(result?sourceLabel(result.record):awaiting)+'</td></tr>';
+   }).join("")+'</tbody></table></div>';
+ const known=new Set(groups.flatMap(group=>group.objectives.map(([id])=>id)));
+ const other=[...best.keys()].filter(id=>!known.has(id)).sort().map(id=>[id,""]);
+ return title("CODE CITY",heading)+'<p>'+esc(intro)+'</p>'+link("data-sync",words(locale)[0])+groups.map(group=>
+   '<section class="panel"><h2>'+esc(group.id+" · "+group.name)+'</h2>'+table(group.objectives)+'</section>'
+ ).join("")+(other.length?table(other):"");
 }
 function status(p,id,locale){
  const evidence=records(p).filter(r=>Object.hasOwn(r.outcomes,id));
@@ -123,12 +184,27 @@ function marker(id,locale){
 function districtLink(id,locale,h){
  const record=certificationFor(id);
  if(!record)return "";
- return h.link("certifications",scheduleLabels(locale)[4]+" · "+record.id);
+ return h.link(record.id==="C01"?"C01":"certifications",scheduleLabels(locale)[4]+" · "+record.id);
+}
+const c01Copy={
+ val:["Activitat individual fora de línia (unplugged)","Tindràs 45 minuts per fer la prova a classe amb Godot i els fitxers que et donarà el professorat. Preveuràs i comprovaràs el resultat del programa amb dos casos.","Criteris que es comproven","Després de corregir-la, el professorat et tornarà un fitxer JSON de resultats per Aules. Guarda’l i importa’l des de Passaport → Correccions i certificacions. Els nivells es reflectiran en la Ruta global i en les rutes dels districtes.","Importa el fitxer de resultats","Calendari de certificacions"],
+ es:["Actividad individual sin conexión (unplugged)","Tendrás 45 minutos para hacer la prueba en clase con Godot y los archivos que te dará el profesorado. Predecirás y comprobarás el resultado del programa en dos casos.","Criterios que se comprueban","Tras corregirla, el profesorado te devolverá un archivo JSON de resultados por Aules. Guárdalo e impórtalo desde Pasaporte → Correcciones y certificaciones. Los niveles se reflejarán en la Ruta global y en las rutas de los distritos.","Importar el archivo de resultados","Calendario de certificaciones"],
+ en:["Individual offline activity (unplugged)","You will have 45 minutes to take the assessment in class using Godot and files provided by your teacher. You will predict and check the program’s output in two test cases.","Assessment criteria","After marking, your teacher will send you a JSON results file through Aules. Save it and import it under Passport → Corrections and certifications. Your levels will appear in the Global route and district routes.","Import results file","Certification schedule"]
+};
+function c01(locale,{esc,link,title},groups){
+ const [heading,intro,criteriaHeading,feedback,importLabel,scheduleLabel]=c01Copy[locale]??c01Copy.val;
+ return title("C01","System Operator")+'<section class="panel"><h2>'+esc(heading)+'</h2><p>'+esc(intro)+'</p></section>'+
+   '<h2>'+esc(criteriaHeading)+'</h2><div class="grid">'+groups.map(group=>
+     '<section class="panel"><h3>'+esc(group.id+" · "+group.name)+'</h3><ul>'+group.objectives.map(([id,label])=>
+       '<li>'+esc(id+" · "+label)+'</li>'
+     ).join("")+'</ul></section>'
+   ).join("")+'</div><section class="panel"><p>'+esc(feedback)+'</p><div class="actions">'+
+   link("data-sync",importLabel)+link("global-route",globalLabel(locale))+link("certifications",scheduleLabel)+'</div></section>';
 }
 function certification(locale,h){
  const copy=scheduleLabels(locale),{esc,title,link}=h,index=locale==="es"?1:locale==="en"?2:0;
  return title("CODE CITY",copy[0])+'<p>'+esc(copy[1])+'</p><div class="actions">'+link("data-sync",copy[5])+'</div><ol>'+
- schedule.map(item=>'<li class="panel"><h2>'+esc(item.id+" · "+item.name)+'</h2><p>'+esc(copy[2]+" "+item.units.join(" · ")+" / "+copy[3]+" "+item.units.at(-1))+'</p><p>'+esc(item.topics[index])+'</p></li>').join("")+'</ol>';
+ schedule.map(item=>'<li class="panel"><h2>'+esc(item.id+" · "+item.name)+'</h2><p>'+esc(copy[2]+" "+item.units.join(" · ")+" / "+copy[3]+" "+item.units.at(-1))+'</p><p>'+esc(item.topics[index])+'</p>'+(item.id==="C01"?link("C01","C01 · System Operator"):"")+'</li>').join("")+'</ol>';
 }
-globalThis.codeCityAssessment={words,validate,merge,decodeHistory,status,routePanel,reviewState,outcomeMark,page,certification,criteria,marker,districtLink};
+globalThis.codeCityAssessment={words,validate,merge,decodeHistory,status,routePanel,reviewState,routeTable,globalLabel,globalRoute,page,c01,certification,criteria,marker,districtLink};
 })();

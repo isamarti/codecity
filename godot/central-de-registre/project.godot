@@ -1,0 +1,9 @@
+config_version=5
+[application]
+config/name="Central de Registre"
+run/main_scene="res://terminal.tscn"
+[display]
+window/size/viewport_width=760
+window/size/viewport_height=540
+[rendering]
+renderer/rendering_method="gl_compatibility"
